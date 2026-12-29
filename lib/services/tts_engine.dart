@@ -322,24 +322,7 @@ class TtsEngine {
     int skippedCount = 0;
 
     // Copy shared espeak-ng-data if not already present OR if incomplete.
-<<<<<<< HEAD
     await _ensureSharedEspeakData(appDir.path);
-=======
-    // Check for the 'lang' subdirectory as a completeness indicator — older
-    // installs may have the root dir but be missing lang/ (which contains the
-    // voice definitions that eSpeak-ng needs to set its voice).
-    final sharedEspeakDir = Directory(p.join(appDir.path, 'espeak-ng-data'));
-    final sharedEspeakLangDir = Directory(
-      p.join(appDir.path, 'espeak-ng-data', 'lang'),
-    );
-    if (!await sharedEspeakDir.exists() ||
-        !await sharedEspeakLangDir.exists()) {
-      if (kDebugMode) {
-        debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
-      }
-      await _copySharedEspeakData(appDir.path);
-    }
->>>>>>> chore/repo-cleanup
 
     // Process files in parallel for faster copying
     final futures = <Future>[];
@@ -371,7 +354,9 @@ class TtsEngine {
     );
     if (!await sharedEspeakDir.exists() ||
         !await sharedEspeakLangDir.exists()) {
-      debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
+      if (kDebugMode) {
+        debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
+      }
       await _copySharedEspeakData(appDirPath);
     }
   }
