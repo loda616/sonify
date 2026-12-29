@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
-import 'package:uuid/uuid.dart';
 import 'package:sonify/core/errors/exceptions.dart';
 
 class TtsEngine {
@@ -263,7 +262,7 @@ class TtsEngine {
       final tempDir = await getTemporaryDirectory();
       final outputPath = p.join(
         tempDir.path,
-        'sonify_${const Uuid().v4()}.wav',
+        'sonify_${_newId()}.wav',
       );
 
       final ok = sherpa_onnx.writeWave(
@@ -410,6 +409,9 @@ class TtsEngine {
     await targetFile.writeAsBytes(bytes);
     return true;
   }
+
+  String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32).toRadixString(16)}';
 
   /// Release resources
   void dispose() {

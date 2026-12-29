@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shimmer/shimmer.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/models/audio_file.dart';
@@ -321,25 +320,8 @@ class _SavedAudiosScreenState extends State<SavedAudiosScreen> {
           const SizedBox(height: 16),
 
           if (_isLoading)
-            Expanded(
-              child: Shimmer.fromColors(
-                baseColor: isDarkMode ? Colors.grey[800]! : Colors.grey[300]!,
-                highlightColor:
-                    isDarkMode ? Colors.grey[700]! : Colors.grey[100]!,
-                child: ListView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: 5,
-                  itemBuilder:
-                      (_, __) => Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        height: 72,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                ),
-              ),
+            const Expanded(
+              child: Center(child: CircularProgressIndicator()),
             )
           else if (_audioFiles.isEmpty)
             Center(
