@@ -31,6 +31,16 @@ flutter run
 Sonify synthesizes speech on-device. The only network use is downloading
 optional voice models you explicitly choose from the model catalog.
 
+## Architecture
+
+Sonify uses a direct **Services + Provider** architecture:
+
+- `TtsEngine` + `IsolateTtsBackend` run Piper synthesis via `sherpa-onnx` on a dedicated background isolate.
+- `TTSService` serializes model switching and speech generation and exposes progress/state via `ChangeNotifier`.
+- `ModelDownloaderService` manages downloadable voices with `background_downloader` and `archive`.
+- `AudioStorageService` handles saving, listing, renaming, sharing, and exporting WAV files.
+- `GetIt` (`sl`) owns app-lifetime service singletons; `Provider` exposes them to screens with `ChangeNotifierProvider.value`, while `ThemeProvider` is created and disposed by `Provider`.
+
 ## License
 
 Sonify's source code is licensed under the
@@ -56,4 +66,4 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our
 
 ## Release signing
 
-Release builds are signed with the maintainer's upload keystore, which is not in this repository. Forks build with the debug key by default. Maintainer: back up the keystore and its passwords outside the repo; losing them means losing the ability to update the Play listing.
+Release builds are signed with the maintainer's upload keystore, which is not in this repository. Release builds fail loudly if `android/key.properties` is absent so an accidental Play upload cannot be signed with the debug key. For a local debug-signed release test build on a fork, pass `-PallowDebugReleaseSigning=true`. Maintainer: back up the keystore and its passwords outside the repo; losing them means losing the ability to update the Play listing.
