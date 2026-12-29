@@ -53,3 +53,7 @@ Sonify is a free, non-commercial project.
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our
 [Code of Conduct](CODE_OF_CONDUCT.md). Found a security issue? See
 [SECURITY.md](SECURITY.md).
+
+## Release signing
+
+Release builds are signed with the maintainer's upload keystore, which is not in this repository. Forks build with the debug key by default. Maintainer: back up the keystore and its passwords outside the repo; losing them means losing the ability to update the Play listing.
