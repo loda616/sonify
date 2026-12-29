@@ -1,0 +1,51 @@
+Sonify
+Copyright © 2026 Khalid Omar
+
+Sonify's source code is licensed under the GNU General Public License v3.0 or later.
+See the LICENSE file for the full text.
+
+Third-party components
+-----------------------
+
+This project bundles or depends on third-party components that keep their own
+licenses. Nothing in Sonify's license relicenses them.
+
+1. Piper voice models (Lessac, Ryan, Kareem)
+   Source: https://huggingface.co/rhasspy/piper-voices
+   The Piper project grants no license over voice models; each voice is governed
+   by the license of its training data, stated in that voice's MODEL_CARD.
+   Full details: docs/licenses/VOICE_LICENSES.md
+
+   - en_US-lessac-medium: Lessac Blizzard 2013 corpus — research use, commercial
+     use of the synthesis excluded.
+   - en_US-ryan-medium: Ryan Speech dataset — CC BY-NC-SA 4.0 (non-commercial).
+   - ar_JO-kareem-medium: arabicttstrain dataset — no explicit license stated by
+     the source; fine-tuned from the Lessac voice.
+
+   Sonify is distributed free of charge with no commercial intent. If you fork
+   Sonify, review each voice's MODEL_CARD before redistributing it or using
+   generated audio commercially, and keep each MODEL_CARD with its voice files.
+
+2. eSpeak NG data (assets/espeak-ng-data)
+   Source: https://github.com/espeak-ng/espeak-ng
+   License: GNU General Public License v3.0 or later.
+
+3. sherpa-onnx
+   Source: https://github.com/k2-fsa/sherpa-onnx
+   License: Apache License 2.0.
+
+4. Piper (voice model format and training)
+   Source: https://github.com/OHF-Voice/piper1-gpl
+   License: GNU General Public License v3.0 or later (engine code).
+
+5. Flutter packages
+   Each pub.dev dependency keeps its own license; see pubspec.yaml and each
+   package's LICENSE file.
+
+In-app attribution
+------------------
+
+The app should surface this attribution to users (for example, an "Open-source
+licenses" / "About" screen listing Sonify's GPL license, eSpeak NG, sherpa-onnx,
+and each bundled voice with its data license and source link). Keep that screen
+in sync with this NOTICE file.
