@@ -87,7 +87,7 @@
   "settingsExportSuccess": "تم تصدير الملفات الصوتية إلى: {path}",
   "settingsAbout": "حول التطبيق",
   "settingsAboutDescription": "Sonify يحوّل النص إلى كلام طبيعي باستخدام Piper AI، مدعوم بـ sherpa-onnx. يعمل بالكامل بدون إنترنت.",
-  "settingsAboutTechInfo": "نموذج الصوت: Piper Lessac (إنجليزي)\nالمحرك: sherpa-onnx\nالرخصة: Apache 2.0 / MIT",
+  "settingsAboutTechInfo": "الصوت المدمج: كريم (العربية)؛ الأصوات الإنجليزية قابلة للتحميل\nالمحرك: sherpa-onnx (Apache 2.0) و eSpeak NG (GPL-3.0)\nالرخصة: GPL-3.0-or-later",
 
   "modelManagerTitle": "إدارة الأصوات",
   "modelDownloaded": "تم تحميل {name} بنجاح!",

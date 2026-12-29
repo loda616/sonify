@@ -10,17 +10,18 @@ Third-party components
 This project bundles or depends on third-party components that keep their own
 licenses. Nothing in Sonify's license relicenses them.
 
-1. Piper voice models (Lessac, Ryan, Kareem)
+1. Piper voice models (Kareem bundled; Lessac and Ryan downloadable)
    Source: https://huggingface.co/rhasspy/piper-voices
    The Piper project grants no license over voice models; each voice is governed
    by the license of its training data, stated in that voice's MODEL_CARD.
    Full details: docs/licenses/VOICE_LICENSES.md
 
-   - en_US-lessac-medium: Lessac Blizzard 2013 corpus — research use, commercial
-     use of the synthesis excluded.
-   - en_US-ryan-medium: Ryan Speech dataset — CC BY-NC-SA 4.0 (non-commercial).
-   - ar_JO-kareem-medium: arabicttstrain dataset — no explicit license stated by
-     the source; fine-tuned from the Lessac voice.
+   - ar_JO-kareem-medium (bundled): arabicttstrain dataset — no explicit license
+     stated by the source; fine-tuned from the Lessac voice.
+   - en_US-lessac-medium (downloadable): Lessac Blizzard 2013 corpus — research
+     use, commercial use of the synthesis excluded.
+   - en_US-ryan-medium (downloadable): Ryan Speech dataset — CC BY-NC-SA 4.0
+     (non-commercial).
 
    Sonify is distributed free of charge with no commercial intent. If you fork
    Sonify, review each voice's MODEL_CARD before redistributing it or using
