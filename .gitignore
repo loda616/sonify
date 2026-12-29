@@ -46,3 +46,8 @@ app.*.map.json
 
 # Local tool settings
 .claude/settings.local.json
+
+# Android release signing
+android/key.properties
+*.jks
+*.keystore
