@@ -20,6 +20,11 @@ class TtsGenerationException extends SonifyException {
       : super(code: 'TTS_GENERATION_FAILED');
 }
 
+/// Thrown when speech generation is cancelled by the user or a model switch
+class TtsCancelledException extends TtsGenerationException {
+  const TtsCancelledException([super.message = 'Speech generation cancelled']);
+}
+
 /// Thrown when file operations fail
 class StorageException extends SonifyException {
   const StorageException(super.message)

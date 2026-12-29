@@ -6,10 +6,23 @@ import 'package:sonify/core/models/audio_file.dart';
 import 'package:sonify/core/models/remote_model.dart';
 import 'package:sonify/core/constants/models_directory.dart';
 import 'package:sonify/core/constants/constants.dart';
+import 'package:sonify/core/errors/exceptions.dart';
+import 'package:sonify/core/utils/text_chunker.dart';
 import 'package:sonify/services/tts_engine.dart';
 import 'package:sonify/services/audio_storage_service.dart';
 
 /// Facade that combines TTS generation and audio storage.
+///
+/// Concurrency & state contract:
+/// - All engine operations (`initialize`, `setActiveModel`, `generateSpeech`)
+///   execute through a single FIFO serialized queue (`_enqueue`), so the native
+///   TTS handle is never mutated or freed while synthesis is in flight.
+/// - Calling [setActiveModel] while speech generation is in flight cancels the
+///   in-flight generation first via [stop], then queues the model switch behind
+///   it so the old model is freed only after the worker finishes/discards the
+///   current chunk.
+/// - Generation progress ([isGenerating], [currentChunk], [totalChunks]) is
+///   exposed via [ChangeNotifier] so UI listeners update per chunk.
 class TTSService extends ChangeNotifier {
   final TtsEngine engine;
   final AudioStorageService storage;
@@ -22,11 +35,50 @@ class TTSService extends ChangeNotifier {
   /// Completes when the persisted default model has been loaded.
   Future<void> get initialized => _initCompleter.future;
 
-  /// Prevents concurrent setActiveModel calls from corrupting state.
-  Future<void>? _pendingModelSwitch;
+  // ──── Serialized FIFO operation queue (Task 15) ────
+  Future<void> _opQueue = Future<void>.value();
 
-  TTSService({required this.engine, required this.storage}) {
-    _loadDefaultModel();
+  // ──── Generation progress & cancellation state (Task 14) ────
+  CancellationToken? _activeCancelToken;
+  bool _isGenerating = false;
+  int _currentChunk = 0;
+  int _totalChunks = 0;
+  bool _disposed = false;
+
+  bool get isGenerating => _isGenerating;
+  int get currentChunk => _currentChunk;
+  int get totalChunks => _totalChunks;
+
+  TTSService({
+    required this.engine,
+    required this.storage,
+    bool autoLoadDefaultModel = true,
+  }) {
+    if (autoLoadDefaultModel) {
+      _loadDefaultModel();
+    } else {
+      _initCompleter.complete();
+    }
+  }
+
+  /// Runs [action] strictly after all previously enqueued engine operations.
+  Future<T> _enqueue<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _opQueue = _opQueue.then((_) async {
+      try {
+        final result = await action();
+        if (!completer.isCompleted) completer.complete(result);
+      } catch (e, st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  void _safeNotifyListeners() {
+    if (!_disposed) {
+      notifyListeners();
+    }
   }
 
   Future<void> _loadDefaultModel() async {
@@ -55,31 +107,29 @@ class TTSService extends ChangeNotifier {
       if (!_initCompleter.isCompleted) _initCompleter.complete();
     } catch (e) {
       if (kDebugMode) debugPrint('Failed to load default model: $e');
-      // Complete with error so callers can handle it, but don't crash the app
       if (!_initCompleter.isCompleted) _initCompleter.completeError(e);
     }
   }
 
+  /// Switches the active TTS model.
+  ///
+  /// If a generation is currently in flight, it is cancelled first via [stop],
+  /// and the switch executes in FIFO order on the serialized operation queue.
+  /// If switching fails, [_activeModel] and persisted preferences stay unchanged.
   Future<void> setActiveModel(RemoteModel model) async {
-    // Wait for any pending model switch to finish first
-    if (_pendingModelSwitch != null) {
-      await _pendingModelSwitch;
+    if (_isGenerating) {
+      await stop();
     }
 
-    final completer = Completer<void>();
-    _pendingModelSwitch = completer.future;
-
-    try {
+    return _enqueue(() async {
       await engine.setModel(model.directoryName, isBundled: model.isBundled);
 
+      // Persist only after the switch actually succeeded.
       _activeModel = model;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(AppConstants.storageKeyDefaultModelId, model.id);
-      notifyListeners();
-    } finally {
-      completer.complete();
-      _pendingModelSwitch = null;
-    }
+      _safeNotifyListeners();
+    });
   }
 
   Future<String> generateSpeech(
@@ -87,41 +137,91 @@ class TTSService extends ChangeNotifier {
     String voice = 'Default',
     double speed = 1.0,
   }) async {
-    // Wait for default model to load; catch error from failed init
     try {
       await initialized;
     } catch (_) {
-      // Init failed — try to proceed anyway with whatever state we have
       if (kDebugMode) {
-        debugPrint('Default model init had failed, attempting generation anyway');
+        debugPrint(
+          'Default model init had failed, attempting generation anyway',
+        );
       }
     }
-    int speakerId = 0;
-    if (voice != 'Default') {
-      final match = RegExp(r'Speaker (\d+)').firstMatch(voice);
-      if (match != null) {
-        speakerId = (int.tryParse(match.group(1)!) ?? 1) - 1;
+
+    final token = CancellationToken();
+
+    return _enqueue(() async {
+      if (token.isCancelled) {
+        throw const TtsCancelledException();
       }
+
+      _activeCancelToken = token;
+      _isGenerating = true;
+      _currentChunk = 0;
+      _totalChunks = 0;
+      _safeNotifyListeners();
+
+      try {
+        int speakerId = 0;
+        if (voice != 'Default') {
+          final match = RegExp(r'Speaker (\d+)').firstMatch(voice);
+          if (match != null) {
+            speakerId = (int.tryParse(match.group(1)!) ?? 1) - 1;
+          }
+        }
+        final maxSpeaker = max(0, engine.numSpeakers - 1);
+        speakerId = speakerId.clamp(0, maxSpeaker);
+
+        return await engine.generateSpeech(
+          text,
+          speakerId: speakerId,
+          speed: speed,
+          cancelToken: token,
+          onChunkProgress: (current, total) {
+            _currentChunk = current;
+            _totalChunks = total;
+            _safeNotifyListeners();
+          },
+        );
+      } finally {
+        if (identical(_activeCancelToken, token)) {
+          _activeCancelToken = null;
+          _isGenerating = false;
+          _currentChunk = 0;
+          _totalChunks = 0;
+          _safeNotifyListeners();
+        }
+      }
+    });
+  }
+
+  /// Cancels any in-flight speech generation, discards mid-chunk results, and
+  /// returns generation state to idle.
+  Future<void> stop() async {
+    _activeCancelToken?.cancel();
+    if (_isGenerating || _currentChunk != 0 || _totalChunks != 0) {
+      _isGenerating = false;
+      _currentChunk = 0;
+      _totalChunks = 0;
+      _safeNotifyListeners();
     }
-    // Clamp to valid range to prevent native library crash
-    final maxSpeaker = max(0, engine.numSpeakers - 1);
-    speakerId = speakerId.clamp(0, maxSpeaker);
-    return engine.generateSpeech(text, speakerId: speakerId, speed: speed);
   }
 
   Future<List<String>> getAvailableVoices() async {
-    // Ensure default model is loaded first; catch error from failed init
     try {
       await initialized;
     } catch (_) {
       if (kDebugMode) {
-        debugPrint('Default model init had failed, attempting voice load anyway');
+        debugPrint(
+          'Default model init had failed, attempting voice load anyway',
+        );
       }
     }
-    await engine.initialize();
-    final count = engine.numSpeakers;
-    if (count <= 1) return ['Default'];
-    return ['Default', ...List.generate(count, (i) => 'Speaker ${i + 1}')];
+    return _enqueue(() async {
+      await engine.initialize();
+      final count = engine.numSpeakers;
+      if (count <= 1) return ['Default'];
+      return ['Default', ...List.generate(count, (i) => 'Speaker ${i + 1}')];
+    });
   }
 
   Future<bool> saveAudio(String path, String title) =>
@@ -134,5 +234,12 @@ class TTSService extends ChangeNotifier {
   Future<String> exportAllAudios() => storage.exportAllAudios();
   Future<void> shareAudio(String path, String title) =>
       storage.shareAudio(path, title);
-  Future<void> stop() async {}
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _activeCancelToken?.cancel();
+    unawaited(engine.shutdown());
+    super.dispose();
+  }
 }
