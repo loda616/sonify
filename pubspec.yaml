@@ -92,8 +92,6 @@ flutter:
     - assets/espeak-ng-data/voices/!v/
 
     # TTS model files
-    - assets/tts-model/vits-piper-en_US-lessac-medium/
     - assets/tts-model/vits-piper-ar_JO-kareem-medium/
-    - assets/tts-model/vits-piper-en_US-ryan-medium/
 
   uses-material-design: true
