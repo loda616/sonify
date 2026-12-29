@@ -63,7 +63,7 @@ class AudioStorageService {
       invalidateCache();
       return true;
     } catch (e) {
-      debugPrint('Error saving audio: $e');
+      if (kDebugMode) debugPrint('Error saving audio: $e');
       return false;
     }
   }
@@ -73,7 +73,9 @@ class AudioStorageService {
   Future<List<AudioFile>> getSavedAudios({bool forceRefresh = false}) async {
     // Return cached data if valid
     if (!forceRefresh && _isCacheValid) {
-      debugPrint('Returning cached audios (${_cachedAudios!.length} files)');
+      if (kDebugMode) {
+        debugPrint('Returning cached audios (${_cachedAudios!.length} files)');
+      }
       return _cachedAudios!;
     }
 
@@ -111,7 +113,7 @@ class AudioStorageService {
             }
             return null;
           } catch (e) {
-            debugPrint('Error parsing metadata: $e');
+            if (kDebugMode) debugPrint('Error parsing metadata: $e');
             return null;
           }
         }),
@@ -125,10 +127,10 @@ class AudioStorageService {
       _cachedAudios = audioFiles;
       _lastCacheTime = DateTime.now();
 
-      debugPrint('Loaded ${audioFiles.length} audios (cached)');
+      if (kDebugMode) debugPrint('Loaded ${audioFiles.length} audios (cached)');
       return audioFiles;
     } catch (e) {
-      debugPrint('Error getting saved audios: $e');
+      if (kDebugMode) debugPrint('Error getting saved audios: $e');
       return [];
     }
   }
@@ -149,7 +151,7 @@ class AudioStorageService {
       invalidateCache();
       return true;
     } catch (e) {
-      debugPrint('Error deleting audio: $e');
+      if (kDebugMode) debugPrint('Error deleting audio: $e');
       return false;
     }
   }
@@ -164,7 +166,7 @@ class AudioStorageService {
       invalidateCache();
       return true;
     } catch (e) {
-      debugPrint('Error clearing audios: $e');
+      if (kDebugMode) debugPrint('Error clearing audios: $e');
       return false;
     }
   }
@@ -199,7 +201,7 @@ class AudioStorageService {
 
       return exportDir.path;
     } catch (e) {
-      debugPrint('Error exporting: $e');
+      if (kDebugMode) debugPrint('Error exporting: $e');
       rethrow;
     }
   }
@@ -217,7 +219,7 @@ class AudioStorageService {
       invalidateCache();
       return true;
     } catch (e) {
-      debugPrint('Error renaming audio: $e');
+      if (kDebugMode) debugPrint('Error renaming audio: $e');
       return false;
     }
   }
@@ -244,7 +246,7 @@ class AudioStorageService {
         }
       }
     } catch (e) {
-      debugPrint('Cleanup error: $e');
+      if (kDebugMode) debugPrint('Cleanup error: $e');
     }
   }
 

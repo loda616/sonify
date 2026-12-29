@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
@@ -120,7 +121,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         }
       });
     } catch (e) {
-      debugPrint('Error initializing audio player: $e');
+      if (kDebugMode) debugPrint('Error initializing audio player: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -143,7 +144,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         await _audioPlayer.play();
       }
     } catch (e) {
-      debugPrint('Playback toggle error: $e');
+      if (kDebugMode) debugPrint('Playback toggle error: $e');
     }
     if (mounted) setState(() => _isPlaying = _audioPlayer.playing);
   }
