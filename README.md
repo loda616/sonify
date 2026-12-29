@@ -1,16 +1,55 @@
-# sonify
+# Sonify
 
-A new Flutter project.
+Sonify is a free, open-source, fully offline text-to-speech app built with Flutter. It turns written text into spoken audio entirely on your device — no account, no cloud synthesis, and your text never leaves your phone.
 
-## Getting Started
+## Features
 
-This project is a starting point for a Flutter application.
+- Offline text-to-speech powered by Piper voice models running through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+- Three bundled voices:
+  - **Lessac** — English (US), female
+  - **Ryan** — English (US), male
+  - **Kareem (كريم)** — Arabic (Jordan), male
+- Downloadable voice model catalog with a built-in model manager
+- Adjustable speech rate
+- Save, play, share, and export generated audio
+- Arabic and English interface
+- Light and dark themes
 
-A few resources to get you started if this is your first Flutter project:
+## Getting started
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Requirements: Flutter SDK (Dart ^3.7) and a device or emulator.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+git clone https://github.com/loda616/sonify.git
+cd sonify
+flutter pub get
+flutter run
+```
+
+## Privacy
+
+Sonify synthesizes speech on-device. The only network use is downloading
+optional voice models you explicitly choose from the model catalog.
+
+## License
+
+Sonify's source code is licensed under the
+[GNU General Public License v3.0 or later](LICENSE).
+Copyright © 2026 Khalid Omar.
+
+Why GPL? Sonify bundles eSpeak NG data and works with Piper voices; the
+Piper engine and eSpeak NG are GPL-3.0-or-later, so GPL keeps the whole
+project's licensing consistent and guarantees the app stays free and open.
+
+Voice models are not covered by Sonify's GPL license. Each bundled or
+downloadable voice keeps the license of its own training data. See
+[NOTICE](NOTICE) and [docs/licenses/VOICE_LICENSES.md](docs/licenses/VOICE_LICENSES.md)
+before redistributing voices or using generated audio commercially.
+
+Sonify is a free, non-commercial project.
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our
+[Code of Conduct](CODE_OF_CONDUCT.md). Found a security issue? See
+[SECURITY.md](SECURITY.md).
