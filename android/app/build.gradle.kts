@@ -13,6 +13,18 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+val allowDebugReleaseSigning =
+    (project.findProperty("allowDebugReleaseSigning") as String?)?.toBoolean() == true
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+if (isReleaseTaskRequested && !keystorePropertiesFile.exists() && !allowDebugReleaseSigning) {
+    throw GradleException(
+        "Missing android/key.properties for release signing. " +
+            "Create android/key.properties (never commit it — see README.md), " +
+            "or pass -PallowDebugReleaseSigning=true for a local debug-signed release build."
+    )
+}
 
 android {
     namespace = "com.sonifyapp.sonify"
@@ -53,8 +65,10 @@ android {
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
-            } else {
+            } else if (allowDebugReleaseSigning) {
                 signingConfigs.getByName("debug")
+            } else {
+                null
             }
         }
     }

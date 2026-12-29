@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../theme/presentation/providers/theme_provider.dart';
 import '../../../../services/tts_service.dart';
-import '../../../../core/themes/theme_config.dart';
 import '../../../../core/constants/constants.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../l10n/app_localizations.dart';

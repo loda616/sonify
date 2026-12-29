@@ -154,8 +154,9 @@ class _SavedAudiosScreenState extends State<SavedAudiosScreen> {
 
     controller.dispose();
 
-    if (newTitle == null || newTitle.isEmpty || newTitle == audioFile.title)
+    if (newTitle == null || newTitle.isEmpty || newTitle == audioFile.title) {
       return;
+    }
 
     final success = await _ttsService.renameAudio(audioFile.id, newTitle);
     if (success) {
