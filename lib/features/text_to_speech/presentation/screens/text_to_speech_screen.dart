@@ -1,15 +1,62 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../../settings/presentation/screens/model_manager_screen.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../theme/presentation/providers/theme_provider.dart';
-import '../../../../services/tts_service.dart';
 import '../../../../core/constants/constants.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../../../../core/widgets/sound_wave_animation.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../../services/tts_service.dart';
+import '../../../settings/presentation/screens/model_manager_screen.dart';
+import '../../../theme/presentation/providers/theme_provider.dart';
 import '../widgets/audio_player_widget.dart';
+
+/// Caches expensive derived text metrics (word count and paragraph splits)
+/// keyed by the raw text so they are only recomputed when the text changes,
+/// not on unrelated rebuilds (speed slider, generation progress, etc.).
+class _TextMetricsCache {
+  static final RegExp _wordRegex = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+  static final RegExp _paragraphSplitRegex = RegExp(r'\n\s*\n');
+
+  String? _lastText;
+  int _wordCount = 0;
+  List<String> _paragraphs = const [];
+
+  void _ensureComputed(String text) {
+    if (_lastText == text) return;
+    _lastText = text;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      _wordCount = 0;
+      _paragraphs = const [];
+      return;
+    }
+    _wordCount = _wordRegex.allMatches(trimmed).length;
+    _paragraphs = text
+        .split(_paragraphSplitRegex)
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  int wordCount(String text) {
+    _ensureComputed(text);
+    return _wordCount;
+  }
+
+  List<String> paragraphs(String text) {
+    _ensureComputed(text);
+    return _paragraphs;
+  }
+
+  String estimatedDuration(String text, double speed) {
+    final words = wordCount(text);
+    if (words == 0) return '0s';
+    final minutes = words / (150.0 * speed);
+    if (minutes < 1.0) return '${(minutes * 60).round()}s';
+    return '${minutes.toStringAsFixed(1)}min';
+  }
+}
 
 class TextToSpeechScreen extends StatefulWidget {
   const TextToSpeechScreen({super.key});
@@ -20,7 +67,10 @@ class TextToSpeechScreen extends StatefulWidget {
 
 class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   final TextEditingController _textController = TextEditingController();
+  final _TextMetricsCache _metricsCache = _TextMetricsCache();
+
   bool _isGenerating = false;
+  bool _batchCancelled = false;
   String? _generatedAudioPath;
   late TTSService _ttsService;
   double _speed = AppConstants.defaultSpeed;
@@ -32,33 +82,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   int _batchCurrentPart = 0;
   int _batchTotalParts = 0;
 
-  // Computed helpers
-  int get _wordCount {
-    final text = _textController.text.trim();
-    if (text.isEmpty) return 0;
-    // Match sequences of Unicode letters/digits (handles Arabic, English, etc.)
-    return RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(text).length;
-  }
-
-  String get _estimatedDuration {
-    if (_wordCount == 0) return '0s';
-    final minutes = _wordCount / (150.0 * _speed);
-    if (minutes < 1.0) return '${(minutes * 60).round()}s';
-    return '${minutes.toStringAsFixed(1)}min';
-  }
-
-  List<String> get _paragraphs => _textController.text
-      .split(RegExp(r'\n\s*\n'))
-      .map((p) => p.trim())
-      .where((p) => p.isNotEmpty)
-      .toList();
-
-  bool get _isBatchMode => _paragraphs.length > 1;
-
   @override
   void initState() {
     super.initState();
-    _textController.addListener(() => setState(() {}));
     _loadDefaultSpeed();
     _loadTextHistory();
   }
@@ -98,13 +124,25 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _ttsService = Provider.of<TTSService>(context);
+    _ttsService = Provider.of<TTSService>(context, listen: false);
   }
 
   @override
   void dispose() {
     _textController.dispose();
     super.dispose();
+  }
+
+  Future<void> _cancelGeneration() async {
+    _batchCancelled = true;
+    await _ttsService.stop();
+    if (mounted) {
+      setState(() {
+        _isGenerating = false;
+        _batchCurrentPart = 0;
+        _batchTotalParts = 0;
+      });
+    }
   }
 
   Future<void> _generateSpeech() async {
@@ -121,6 +159,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
 
     setState(() {
       _isGenerating = true;
+      _batchCancelled = false;
       _generatedAudioPath = null;
     });
 
@@ -134,6 +173,8 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
         setState(() => _generatedAudioPath = audioPath);
         _addToHistory(text);
       }
+    } on TtsCancelledException {
+      // User cancelled — return cleanly to idle without an error snackbar.
     } catch (e) {
       if (mounted) {
         String message = l10n.genericError;
@@ -150,13 +191,14 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   }
 
   Future<void> _batchGenerate() async {
-    final paragraphs = _paragraphs;
+    final paragraphs = _metricsCache.paragraphs(_textController.text);
     final l10n = AppLocalizations.of(context)!;
 
     if (paragraphs.isEmpty) return;
 
     setState(() {
       _isGenerating = true;
+      _batchCancelled = false;
       _generatedAudioPath = null;
       _batchTotalParts = paragraphs.length;
       _batchCurrentPart = 0;
@@ -165,7 +207,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
     int successCount = 0;
     try {
       for (int i = 0; i < paragraphs.length; i++) {
-        if (!mounted) break;
+        if (!mounted || _batchCancelled) break;
         setState(() => _batchCurrentPart = i + 1);
 
         final audioPath = await _ttsService.generateSpeech(
@@ -174,16 +216,20 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
           speed: _speed,
         );
 
+        if (!mounted || _batchCancelled) break;
+
         final snippet = paragraphs[i].length > 25
             ? paragraphs[i].substring(0, 25)
             : paragraphs[i];
         await _ttsService.saveAudio(audioPath, 'Part ${i + 1}: $snippet');
         successCount++;
       }
-      if (mounted) {
+      if (mounted && !_batchCancelled) {
         _showSuccessSnackBar(l10n.ttsBatchComplete(successCount));
         _addToHistory(_textController.text.trim());
       }
+    } on TtsCancelledException {
+      // User cancelled mid-batch — stop cleanly without saving partial part.
     } catch (e) {
       if (mounted) {
         String message = l10n.genericError;
@@ -198,6 +244,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
       if (mounted) {
         setState(() {
           _isGenerating = false;
+          _batchCancelled = false;
           _batchCurrentPart = 0;
           _batchTotalParts = 0;
         });
@@ -223,7 +270,8 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 40, height: 4,
+                      width: 40,
+                      height: 4,
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
                         color: Colors.grey[400],
@@ -231,7 +279,10 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                       ),
                     ),
                   ),
-                  Text(l10n.ttsHistoryTitle, style: Theme.of(sheetContext).textTheme.titleMedium),
+                  Text(
+                    l10n.ttsHistoryTitle,
+                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 12),
                   if (_textHistory.isEmpty)
                     Padding(
@@ -245,7 +296,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                     )
                   else
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.of(sheetContext).size.height * 0.4),
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(sheetContext).size.height * 0.4,
+                      ),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: _textHistory.length,
@@ -258,7 +311,10 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                               alignment: Alignment.centerRight,
                               padding: const EdgeInsets.only(right: 16),
                               color: Colors.red,
-                              child: const Icon(Icons.delete, color: Colors.white),
+                              child: const Icon(
+                                Icons.delete,
+                                color: Colors.white,
+                              ),
                             ),
                             onDismissed: (_) {
                               _removeFromHistory(index);
@@ -273,7 +329,8 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                               dense: true,
                               onTap: () {
                                 _textController.text = text;
-                                _textController.selection = TextSelection.fromPosition(
+                                _textController.selection =
+                                    TextSelection.fromPosition(
                                   TextPosition(offset: text.length),
                                 );
                                 Navigator.pop(sheetContext);
@@ -295,11 +352,13 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   void _showSuccessSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Row(children: [
-          const Icon(Icons.check_circle, color: Colors.white),
-          const SizedBox(width: 8),
-          Text(message),
-        ]),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white),
+            const SizedBox(width: 8),
+            Text(message),
+          ],
+        ),
         backgroundColor: Colors.green.shade700,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -310,11 +369,13 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   void _showErrorSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Row(children: [
-          const Icon(Icons.error_outline, color: Colors.white),
-          const SizedBox(width: 8),
-          Expanded(child: Text(message)),
-        ]),
+        content: Row(
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white),
+            const SizedBox(width: 8),
+            Expanded(child: Text(message)),
+          ],
+        ),
         backgroundColor: Colors.red.shade700,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -324,11 +385,12 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDarkMode = Provider.of<ThemeProvider>(context).isDarkMode;
+    final isDarkMode = context.select<ThemeProvider, bool>((p) => p.isDarkMode);
+    final activeLanguage = context.select<TTSService, String>(
+      (s) => s.activeModel.language,
+    );
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
-    final charCount = _textController.text.length;
-    final isOverLimit = charCount > AppConstants.maxTextLength;
 
     return Padding(
       padding: const EdgeInsets.all(16.0),
@@ -340,7 +402,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(child: Text(l10n.ttsTitle, style: theme.textTheme.titleLarge)),
+                Expanded(
+                  child: Text(l10n.ttsTitle, style: theme.textTheme.titleLarge),
+                ),
                 IconButton(
                   icon: const Icon(Icons.history, size: 22),
                   tooltip: l10n.ttsHistory,
@@ -356,10 +420,12 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                             position: Tween<Offset>(
                               begin: const Offset(1.0, 0.0),
                               end: Offset.zero,
-                            ).animate(CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOutCubic,
-                            )),
+                            ).animate(
+                              CurvedAnimation(
+                                parent: animation,
+                                curve: Curves.easeOutCubic,
+                              ),
+                            ),
                             child: child,
                           );
                         },
@@ -369,7 +435,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                   },
                   icon: const Icon(Icons.language, size: 18),
                   label: Text(
-                    _ttsService.activeModel.language,
+                    activeLanguage,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -377,7 +443,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
             ),
             const SizedBox(height: 8),
 
-            // Text input
+            // Text input (does not rebuild on keystrokes)
             Container(
               decoration: BoxDecoration(
                 color: isDarkMode ? const Color(0xFF1E1E1E) : Colors.white,
@@ -399,35 +465,47 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                   hintText: l10n.ttsHint,
                   contentPadding: const EdgeInsets.all(16),
                   border: InputBorder.none,
-                  counterText: '', // hide default counter
+                  counterText: '',
                 ),
               ),
             ),
 
-            // Character counter + word count
-            Padding(
-              padding: const EdgeInsets.only(top: 4, right: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  if (_textController.text.trim().isNotEmpty)
-                    Text(
-                      l10n.ttsWordCount(_wordCount, _estimatedDuration),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: isDarkMode ? Colors.white38 : Colors.black38,
+            // Scoped character counter + word count + duration estimate
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _textController,
+              builder: (context, value, _) {
+                final text = value.text;
+                final charCount = text.length;
+                final isOverLimit = charCount > AppConstants.maxTextLength;
+                final wordCount = _metricsCache.wordCount(text);
+                final duration = _metricsCache.estimatedDuration(text, _speed);
+
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4, right: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (wordCount > 0)
+                        Text(
+                          l10n.ttsWordCount(wordCount, duration),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color:
+                                isDarkMode ? Colors.white38 : Colors.black38,
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      Text(
+                        '$charCount / ${AppConstants.maxTextLength}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: isOverLimit ? Colors.red : null,
+                          fontWeight: isOverLimit ? FontWeight.w600 : null,
+                        ),
                       ),
-                    )
-                  else
-                    const SizedBox.shrink(),
-                  Text(
-                    '$charCount / ${AppConstants.maxTextLength}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: isOverLimit ? Colors.red : null,
-                      fontWeight: isOverLimit ? FontWeight.w600 : null,
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
 
             const SizedBox(height: 16),
@@ -446,53 +524,88 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                     onChanged: (value) => setState(() => _speed = value),
                   ),
                 ),
-                Text('${_speed.toStringAsFixed(1)}x',
-                    style: theme.textTheme.bodyMedium),
+                Text(
+                  '${_speed.toStringAsFixed(1)}x',
+                  style: theme.textTheme.bodyMedium,
+                ),
               ],
             ),
 
             const SizedBox(height: 20),
 
-            // Sound wave animation
+            // Sound wave animation, chunk progress & cancel button
             if (_isGenerating)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Center(
-                  child: Column(
-                    children: [
-                      SoundWaveAnimation(
-                        isAnimating: true,
-                        color: isDarkMode
-                            ? const Color(0xFF00D8FF)
-                            : const Color(0xFF1A3684),
+              Consumer<TTSService>(
+                builder: (context, tts, _) {
+                  final String statusText;
+                  if (_batchTotalParts > 0) {
+                    statusText = l10n.ttsBatchProgress(
+                      _batchCurrentPart,
+                      _batchTotalParts,
+                    );
+                  } else if (tts.totalChunks > 1) {
+                    statusText = l10n.ttsBatchProgress(
+                      tts.currentChunk,
+                      tts.totalChunks,
+                    );
+                  } else if (_textController.text.length >
+                      AppConstants.maxTextLengthForInstantGeneration) {
+                    statusText = l10n.ttsGeneratingLong;
+                  } else {
+                    statusText = l10n.ttsGenerating;
+                  }
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          SoundWaveAnimation(
+                            isAnimating: true,
+                            color: isDarkMode
+                                ? const Color(0xFF00D8FF)
+                                : const Color(0xFF1A3684),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(statusText, style: theme.textTheme.bodySmall),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: _cancelGeneration,
+                            icon: const Icon(Icons.stop_circle_outlined),
+                            label: Text(l10n.genericCancel),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _batchTotalParts > 0
-                            ? l10n.ttsBatchProgress(_batchCurrentPart, _batchTotalParts)
-                            : (_textController.text.length > AppConstants.maxTextLengthForInstantGeneration
-                                ? l10n.ttsGeneratingLong
-                                : l10n.ttsGenerating),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
 
-            // Generate button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isGenerating || _textController.text.trim().isEmpty || isOverLimit
-                    ? null
-                    : (_isBatchMode ? _batchGenerate : _generateSpeech),
-                child: Text(
-                  _isBatchMode
-                      ? l10n.ttsBatchGenerate(_paragraphs.length)
-                      : l10n.ttsGenerateButton,
-                ),
-              ),
+            // Scoped Generate / Batch Generate button
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _textController,
+              builder: (context, value, _) {
+                final text = value.text;
+                final isOverLimit = text.length > AppConstants.maxTextLength;
+                final paragraphs = _metricsCache.paragraphs(text);
+                final isBatchMode = paragraphs.length > 1;
+                final isDisabled =
+                    _isGenerating || text.trim().isEmpty || isOverLimit;
+
+                return SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: isDisabled
+                        ? null
+                        : (isBatchMode ? _batchGenerate : _generateSpeech),
+                    child: Text(
+                      isBatchMode
+                          ? l10n.ttsBatchGenerate(paragraphs.length)
+                          : l10n.ttsGenerateButton,
+                    ),
+                  ),
+                );
+              },
             ),
 
             const SizedBox(height: 20),
