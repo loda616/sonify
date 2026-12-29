@@ -1,17 +1,20 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sonify/core/errors/exceptions.dart';
 import 'package:sonify/core/utils/text_chunker.dart';
+import 'package:sonify/services/asset_copy_manager.dart';
 import 'package:sonify/services/tts_worker_isolate.dart';
 
 class TtsEngine {
   final TtsSynthesisBackend _backend;
+
+  /// Progress (0.0 to 1.0) of first-launch bundled asset copy, or `null` when idle.
+  final ValueNotifier<double?> copyProgress = ValueNotifier<double?>(null);
 
   bool _isInitialized = false;
   bool _assetsCopied = false;
@@ -335,6 +338,13 @@ class TtsEngine {
     return result;
   }
 
+  AssetCopyManager _createCopyManager() => AssetCopyManager(
+    loadAssetBytes: (assetPath) async {
+      final data = await rootBundle.load(assetPath);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    },
+  );
+
   Future<void> _copyModelAssets(String modelFolder) async {
     _cachedAssetManifest ??= await AssetManifest.loadFromAssetBundle(
       rootBundle,
@@ -356,47 +366,38 @@ class TtsEngine {
     }
 
     final appDir = await getApplicationSupportDirectory();
-    int copiedCount = 0;
-    int skippedCount = 0;
+    final copyManager = _createCopyManager();
 
-    await _ensureSharedEspeakData(appDir.path);
+    try {
+      await _ensureSharedEspeakData(appDir.path);
 
-    final futures = <Future>[];
-    for (final assetPath in modelAssets) {
-      futures.add(
-        _copySingleAsset(assetPath, appDir.path).then((copied) {
-          if (copied) {
-            copiedCount++;
-          } else {
-            skippedCount++;
+      final assetMap = <String, String>{
+        for (final assetPath in modelAssets)
+          assetPath: assetPath.substring('$_assetPrefix/'.length),
+      };
+
+      final result = await copyManager.syncAssets(
+        targetRootDir: appDir.path,
+        scope: 'model_$modelFolder',
+        assetToRelativePath: assetMap,
+        onProgress: (completed, total) {
+          if (total > 0) {
+            copyProgress.value = completed / total;
           }
-        }),
+        },
       );
-    }
-    await Future.wait(futures);
 
-    if (kDebugMode) {
-      debugPrint(
-        'Copied $copiedCount/${modelAssets.length} model files ($skippedCount skipped)',
-      );
+      if (kDebugMode) {
+        debugPrint(
+          'Synced ${result.copiedCount}/${modelAssets.length} model files (${result.skippedCount} skipped)',
+        );
+      }
+    } finally {
+      copyProgress.value = null;
     }
   }
 
   Future<void> _ensureSharedEspeakData(String appDirPath) async {
-    final sharedEspeakDir = Directory(p.join(appDirPath, 'espeak-ng-data'));
-    final sharedEspeakLangDir = Directory(
-      p.join(appDirPath, 'espeak-ng-data', 'lang'),
-    );
-    if (!await sharedEspeakDir.exists() ||
-        !await sharedEspeakLangDir.exists()) {
-      if (kDebugMode) {
-        debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
-      }
-      await _copySharedEspeakData(appDirPath);
-    }
-  }
-
-  Future<void> _copySharedEspeakData(String appDirPath) async {
     _cachedAssetManifest ??= await AssetManifest.loadFromAssetBundle(
       rootBundle,
     );
@@ -412,49 +413,28 @@ class TtsEngine {
       return;
     }
 
-    final futures = <Future>[];
-    for (final assetPath in espeakAssets) {
-      final relativePath = assetPath.substring('assets/'.length);
-      final targetPath = p.join(appDirPath, relativePath);
-      final targetFile = File(targetPath);
+    final copyManager = _createCopyManager();
+    final assetMap = <String, String>{
+      for (final assetPath in espeakAssets)
+        assetPath: assetPath.substring('assets/'.length),
+    };
 
-      futures.add(
-        rootBundle.load(assetPath).then((data) async {
-          if (await targetFile.exists() &&
-              targetFile.lengthSync() == data.lengthInBytes) {
-            return;
-          }
-          final bytes = data.buffer.asUint8List();
-          await targetFile.create(recursive: true);
-          await targetFile.writeAsBytes(bytes);
-        }),
+    final result = await copyManager.syncAssets(
+      targetRootDir: appDirPath,
+      scope: 'espeak_ng_data',
+      assetToRelativePath: assetMap,
+      onProgress: (completed, total) {
+        if (total > 0) {
+          copyProgress.value = completed / total;
+        }
+      },
+    );
+
+    if (kDebugMode && result.copiedCount > 0) {
+      debugPrint(
+        'Synced shared espeak-ng-data (${result.copiedCount} copied, ${result.skippedCount} skipped)',
       );
     }
-    await Future.wait(futures);
-    if (kDebugMode) {
-      debugPrint('Copied shared espeak-ng-data (${espeakAssets.length} files)');
-    }
-  }
-
-  Future<bool> _copySingleAsset(String assetPath, String appDirPath) async {
-    final relativePath = assetPath.substring('$_assetPrefix/'.length);
-    final targetPath = p.join(appDirPath, relativePath);
-    final targetFile = File(targetPath);
-
-    final data = await rootBundle.load(assetPath);
-
-    if (await targetFile.exists() &&
-        targetFile.lengthSync() == data.lengthInBytes) {
-      return false;
-    }
-
-    final bytes = data.buffer.asUint8List(
-      data.offsetInBytes,
-      data.lengthInBytes,
-    );
-    await targetFile.create(recursive: true);
-    await targetFile.writeAsBytes(bytes);
-    return true;
   }
 
   String _newId() =>
