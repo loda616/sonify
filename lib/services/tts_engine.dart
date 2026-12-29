@@ -74,7 +74,9 @@ class TtsEngine {
       if (_cachedModelPath != null &&
           _cachedTokensPath != null &&
           _cachedDataDir != null) {
-        debugPrint('Using cached paths for model: $_currentModelDir');
+        if (kDebugMode) {
+          debugPrint('Using cached paths for model: $_currentModelDir');
+        }
       } else {
         // Step 1 & 3: Resolve Paths and Copy Assets if bundled
         String modelRootPath;
@@ -157,7 +159,9 @@ class TtsEngine {
           if (await Directory(sharedEspeakDir).exists()) {
             dataDir = sharedEspeakDir;
           } else {
-            debugPrint('WARNING: espeak-ng-data not found. TTS may fail.');
+            if (kDebugMode) {
+              debugPrint('WARNING: espeak-ng-data not found. TTS may fail.');
+            }
           }
         }
 
@@ -193,7 +197,9 @@ class TtsEngine {
         _tts = sherpa_onnx.OfflineTts(config);
       } catch (e) {
         if (_isCurrentModelBundled) {
-          debugPrint('Model load failed, attempting re-copy: $e');
+          if (kDebugMode) {
+            debugPrint('Model load failed, attempting re-copy: $e');
+          }
           _assetsCopied = false;
           await _copyModelAssets(_currentModelDir);
           _tts = sherpa_onnx.OfflineTts(config);
@@ -205,13 +211,15 @@ class TtsEngine {
       // Only mark as initialized if _tts was actually created
       if (_tts != null) {
         _isInitialized = true;
-        debugPrint('TTS Engine ready: ${_tts!.numSpeakers} speaker(s)');
+        if (kDebugMode) {
+          debugPrint('TTS Engine ready: ${_tts!.numSpeakers} speaker(s)');
+        }
       } else {
         throw const TtsInitializationException('Engine creation returned null');
       }
     } catch (e) {
       _isInitialized = false;
-      debugPrint('TTS Engine init failed: $e');
+      if (kDebugMode) debugPrint('TTS Engine init failed: $e');
       if (e is SonifyException) rethrow;
       throw TtsInitializationException('$e');
     } finally {
@@ -276,10 +284,6 @@ class TtsEngine {
         throw const TtsGenerationException('Failed to write WAV file');
       }
 
-      debugPrint(
-        'Generated ${audio.samples.length / audio.sampleRate}s audio → $outputPath',
-      );
-
       return outputPath;
     } catch (e) {
       if (e is SonifyException) rethrow;
@@ -327,7 +331,9 @@ class TtsEngine {
     );
     if (!await sharedEspeakDir.exists() ||
         !await sharedEspeakLangDir.exists()) {
-      debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
+      if (kDebugMode) {
+        debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
+      }
       await _copySharedEspeakData(appDir.path);
     }
 
@@ -346,9 +352,11 @@ class TtsEngine {
     }
     await Future.wait(futures);
 
-    debugPrint(
-      'Copied $copiedCount/${modelAssets.length} model files ($skippedCount skipped)',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        'Copied $copiedCount/${modelAssets.length} model files ($skippedCount skipped)',
+      );
+    }
   }
 
   /// Copy shared espeak-ng-data to app support directory (once for all models).
@@ -362,7 +370,9 @@ class TtsEngine {
         allAssets.where((a) => a.startsWith('$_sharedEspeakPath/')).toList();
 
     if (espeakAssets.isEmpty) {
-      debugPrint('WARNING: Shared espeak-ng-data not found in assets');
+      if (kDebugMode) {
+        debugPrint('WARNING: Shared espeak-ng-data not found in assets');
+      }
       return;
     }
 
@@ -385,7 +395,9 @@ class TtsEngine {
       );
     }
     await Future.wait(futures);
-    debugPrint('Copied shared espeak-ng-data (${espeakAssets.length} files)');
+    if (kDebugMode) {
+      debugPrint('Copied shared espeak-ng-data (${espeakAssets.length} files)');
+    }
   }
 
   /// Copy a single asset file, returning true if copied, false if skipped.

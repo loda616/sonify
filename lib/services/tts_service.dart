@@ -44,7 +44,7 @@ class TTSService extends ChangeNotifier {
       }
       if (!_initCompleter.isCompleted) _initCompleter.complete();
     } catch (e) {
-      debugPrint('Failed to load default model: $e');
+      if (kDebugMode) debugPrint('Failed to load default model: $e');
       // Complete with error so callers can handle it, but don't crash the app
       if (!_initCompleter.isCompleted) _initCompleter.completeError(e);
     }
@@ -82,7 +82,9 @@ class TTSService extends ChangeNotifier {
       await initialized;
     } catch (_) {
       // Init failed — try to proceed anyway with whatever state we have
-      debugPrint('Default model init had failed, attempting generation anyway');
+      if (kDebugMode) {
+        debugPrint('Default model init had failed, attempting generation anyway');
+      }
     }
     int speakerId = 0;
     if (voice != 'Default') {
@@ -102,7 +104,9 @@ class TTSService extends ChangeNotifier {
     try {
       await initialized;
     } catch (_) {
-      debugPrint('Default model init had failed, attempting voice load anyway');
+      if (kDebugMode) {
+        debugPrint('Default model init had failed, attempting voice load anyway');
+      }
     }
     await engine.initialize();
     final count = engine.numSpeakers;

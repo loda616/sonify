@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sonify/core/di/service_locator.dart';
@@ -70,7 +71,7 @@ class _SplashScreenState extends State<SplashScreen>
         );
       }
     } catch (e) {
-      debugPrint('App initialization failed: $e');
+      if (kDebugMode) debugPrint('App initialization failed: $e');
       if (mounted) {
         _animationController.stop();
         setState(() {
