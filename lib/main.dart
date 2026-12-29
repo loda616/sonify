@@ -1,52 +1,77 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:background_downloader/background_downloader.dart';
-import 'l10n/app_localizations.dart';
+
 import 'app/splash_screen.dart';
-import 'core/themes/theme_config.dart';
 import 'core/di/service_locator.dart';
-import 'services/audio_storage_service.dart';
-import 'services/model_downloader_service.dart';
-import 'features/theme/presentation/providers/theme_provider.dart';
+import 'core/themes/theme_config.dart';
 import 'features/settings/presentation/screens/model_manager_screen.dart';
+import 'features/theme/presentation/providers/theme_provider.dart';
+import 'l10n/app_localizations.dart';
+import 'services/model_downloader_service.dart';
 import 'services/tts_service.dart';
 
-/// Global navigator key for deep navigation from notifications
+/// Global navigator key for deep navigation from notifications.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() {
+  runZonedGuarded(
+    () {
+      WidgetsFlutterBinding.ensureInitialized();
 
-  SystemChrome.setEnabledSystemUIMode(
-    SystemUiMode.manual,
-    overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
-  );
+      FlutterError.onError = (FlutterErrorDetails details) {
+        FlutterError.presentError(details);
+        debugPrint('FlutterError: ${details.exceptionAsString()}');
+      };
 
-  // Initialize dependency injection
-  await initServiceLocator();
+      PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+        debugPrint('Uncaught platform error: $error');
+        return true;
+      };
 
-  // Initialize downloader (recovers in-flight downloads from previous session)
-  await sl<ModelDownloaderService>().initialize();
+      unawaited(
+        SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
+        ).catchError((Object e) {
+          debugPrint('SystemChrome init error: $e');
+        }),
+      );
 
-  // Fire-and-forget temp file cleanup
-  sl<AudioStorageService>().cleanupTempFiles();
+      // Register DI singletons synchronously (no heavy I/O before runApp).
+      // Heavy initialization (TTS engine asset copy, model downloader recovery,
+      // temp cleanup) runs behind SplashScreen with visible loading & retry UI.
+      initServiceLocatorSync();
 
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider.value(value: sl<TTSService>()),
-        ChangeNotifierProvider.value(value: sl<ModelDownloaderService>()),
-      ],
-      child: const MyApp(),
-    ),
+      // Ownership note: GetIt (`sl`) owns app-lifetime singletons (`TTSService`,
+      // `ModelDownloaderService`); Provider exposes them with `.value` without
+      // taking disposal ownership. `ThemeProvider` is created and owned by Provider.
+      runApp(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ChangeNotifierProvider.value(value: sl<TTSService>()),
+            ChangeNotifierProvider.value(value: sl<ModelDownloaderService>()),
+          ],
+          child: const MyApp(),
+        ),
+      );
+    },
+    (Object error, StackTrace stack) {
+      // Log to debugPrint only (privacy policy promises no analytics/crash reporting).
+      debugPrint('Uncaught zone error: $error');
+    },
   );
 }
 
-
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  final Widget? home;
+
+  const MyApp({super.key, this.home});
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -56,14 +81,16 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
-    // Set up notification tap to open models screen
-    FileDownloader().registerCallbacks(
-      taskNotificationTapCallback: _onNotificationTap,
-    );
+    try {
+      FileDownloader().registerCallbacks(
+        taskNotificationTapCallback: _onNotificationTap,
+      );
+    } catch (e) {
+      debugPrint('Notification callback registration skipped: $e');
+    }
   }
 
   void _onNotificationTap(Task task, NotificationType notificationType) {
-    // Navigate to model manager when user taps download notification
     final navigator = navigatorKey.currentState;
     if (navigator != null) {
       navigator.push(
@@ -82,10 +109,11 @@ class _MyAppState extends State<MyApp> {
           debugShowCheckedModeBanner: false,
           theme: getLightTheme(),
           darkTheme: getDarkTheme(),
-          themeMode: themeProvider.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+          themeMode:
+              themeProvider.isDarkMode ? ThemeMode.dark : ThemeMode.light,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const SplashScreen(),
+          home: widget.home ?? const SplashScreen(),
         );
       },
     );

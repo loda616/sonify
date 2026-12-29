@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-
 import 'package:sonify/core/di/service_locator.dart';
 import 'package:sonify/l10n/app_localizations.dart';
+import 'package:sonify/services/audio_storage_service.dart';
+import 'package:sonify/services/model_downloader_service.dart';
 import 'package:sonify/services/tts_engine.dart';
 import 'home_screen.dart';
 
 enum _SplashStatus { loading, preparing, ready, failed }
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  final Future<void> Function()? onInitializeOverride;
+
+  const SplashScreen({super.key, this.onInitializeOverride});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -22,6 +27,7 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _scaleAnimation;
   _SplashStatus _status = _SplashStatus.loading;
   bool _hasError = false;
+  TtsEngine? _engine;
 
   @override
   void initState() {
@@ -47,16 +53,50 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _animationController.forward();
-    _initializeApp();
+    unawaited(_initializeApp());
   }
 
   Future<void> _initializeApp() async {
     try {
-      setState(() => _status = _SplashStatus.preparing);
-      final engine = sl<TtsEngine>();
-      await engine.initialize();
+      if (mounted) {
+        setState(() {
+          _status = _SplashStatus.preparing;
+          _hasError = false;
+        });
+      }
 
-      setState(() => _status = _SplashStatus.ready);
+      if (widget.onInitializeOverride != null) {
+        await widget.onInitializeOverride!();
+      } else {
+        // Ensure DI is registered even in standalone widget tests.
+        initServiceLocatorSync();
+
+        // Model downloader init failure must NOT block the bundled voice.
+        try {
+          await sl<ModelDownloaderService>().initialize();
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('ModelDownloaderService init failed (non-fatal): $e');
+          }
+        }
+
+        // Intentional fire-and-forget temp file cleanup with error handling.
+        unawaited(
+          sl<AudioStorageService>().cleanupTempFiles().catchError((Object e) {
+            if (kDebugMode) debugPrint('Temp cleanup failed: $e');
+          }),
+        );
+
+        final engine = sl<TtsEngine>();
+        if (mounted) {
+          setState(() => _engine = engine);
+        }
+        await engine.initialize();
+      }
+
+      if (mounted) {
+        setState(() => _status = _SplashStatus.ready);
+      }
       await Future.delayed(const Duration(milliseconds: 500));
 
       if (mounted) {
@@ -128,25 +168,46 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Widget _buildProgressOrError() {
-    if (!_hasError) {
-      return SizedBox(
-        width: 140,
-        child: LinearProgressIndicator(
-          backgroundColor: Colors.white.withValues(alpha: 0.15),
-          valueColor: const AlwaysStoppedAnimation<Color>(
-            Color(0xFF00D8FF),
-          ),
-          minHeight: 4,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      );
-    } else {
+    if (_hasError) {
       return const Icon(
         Icons.refresh,
         color: Colors.white70,
         size: 32,
       );
     }
+
+    final engine = _engine;
+    if (engine != null) {
+      return ValueListenableBuilder<double?>(
+        valueListenable: engine.copyProgress,
+        builder: (context, progress, _) {
+          return SizedBox(
+            width: 140,
+            child: LinearProgressIndicator(
+              value: progress,
+              backgroundColor: Colors.white.withValues(alpha: 0.15),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFF00D8FF),
+              ),
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          );
+        },
+      );
+    }
+
+    return SizedBox(
+      width: 140,
+      child: LinearProgressIndicator(
+        backgroundColor: Colors.white.withValues(alpha: 0.15),
+        valueColor: const AlwaysStoppedAnimation<Color>(
+          Color(0xFF00D8FF),
+        ),
+        minHeight: 4,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
   }
 
   Widget _buildStatusText(BuildContext context) {
@@ -171,7 +232,7 @@ class _SplashScreenState extends State<SplashScreen>
             ? () {
                 setState(() => _hasError = false);
                 _animationController.forward(from: 0.0);
-                _initializeApp();
+                unawaited(_initializeApp());
               }
             : null,
         child: Center(

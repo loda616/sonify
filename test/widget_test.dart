@@ -1,23 +1,29 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:sonify/main.dart';
+import 'package:sonify/app/splash_screen.dart';
 import 'package:sonify/features/theme/presentation/providers/theme_provider.dart';
+import 'package:sonify/main.dart';
 
 void main() {
   testWidgets('App renders splash screen on startup', (
     WidgetTester tester,
   ) async {
-    // Build our app and trigger a frame.
+    final completer = Completer<void>();
     await tester.pumpWidget(
       MultiProvider(
         providers: [ChangeNotifierProvider(create: (_) => ThemeProvider())],
-        child: const MyApp(),
+        child: MyApp(
+          home: SplashScreen(
+            onInitializeOverride: () => completer.future,
+          ),
+        ),
       ),
     );
 
-    // Verify that the splash screen or app title is present.
-    expect(find.text('Sonify'), findsWidgets);
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
   testWidgets('Theme toggle works correctly', (WidgetTester tester) async {
@@ -38,15 +44,12 @@ void main() {
       ),
     );
 
-    // Verify initial state
     expect(find.text('Light'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
 
-    // Toggle theme
     themeProvider.toggleTheme();
     await tester.pump();
 
-    // Verify toggled state
     expect(find.text('Dark'), findsOneWidget);
     expect(find.text('Light'), findsNothing);
   });

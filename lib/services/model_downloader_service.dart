@@ -188,6 +188,7 @@ class ModelDownloaderService extends ChangeNotifier {
 
   bool _initialized = false;
   bool _disposed = false;
+  String? _initError;
   final Set<String> _bundledModelIds = {};
   final Set<String> _downloadedModelIds = {};
   final Set<String> _downloadingModelIds = {};
@@ -211,7 +212,9 @@ class ModelDownloaderService extends ChangeNotifier {
 
   List<RemoteModel> get allModels => _catalog;
 
-  bool get isLoadingModels => !_initialized;
+  bool get isLoadingModels => !_initialized && _initError == null;
+
+  String? get initError => _initError;
 
   /// Broadcast stream of download progress (0.0 to 1.0) keyed by model id.
   Stream<Map<String, double>> get progressStream =>
@@ -283,36 +286,49 @@ class ModelDownloaderService extends ChangeNotifier {
   Future<void> initialize() async {
     if (_initialized) return;
 
-    _eventSubscription ??= _adapter.events.listen(_handleDownloadEvent);
-
-    final activeTasks = await _adapter.activeModelIds();
-
+    // Always register bundled models immediately so the bundled voice works
+    // even if background downloader initialization fails.
     for (final model in _catalog) {
       if (model.isBundled) {
         _bundledModelIds.add(model.id);
-        continue;
-      }
-
-      final voiceDir = await modelDirectoryFor(model);
-      if (await verifyModelDirectory(
-        voiceDir,
-        minOnnxBytes: _minOnnxSizeBytes,
-      )) {
-        _downloadedModelIds.add(model.id);
-      } else {
-        // Clean up any partial or broken leftover directory from an interrupted install.
-        if (await voiceDir.exists()) {
-          await _safeDeleteDir(voiceDir);
-        }
-        if (activeTasks.contains(model.id)) {
-          _downloadingModelIds.add(model.id);
-          _progressByModelId[model.id] = 0.0;
-        }
       }
     }
 
-    _initialized = true;
-    notifyListeners();
+    _initError = null;
+    try {
+      _eventSubscription ??= _adapter.events.listen(_handleDownloadEvent);
+
+      final activeTasks = await _adapter.activeModelIds();
+
+      for (final model in _catalog) {
+        if (model.isBundled) continue;
+
+        final voiceDir = await modelDirectoryFor(model);
+        if (await verifyModelDirectory(
+          voiceDir,
+          minOnnxBytes: _minOnnxSizeBytes,
+        )) {
+          _downloadedModelIds.add(model.id);
+        } else {
+          // Clean up any partial or broken leftover directory from an interrupted install.
+          if (await voiceDir.exists()) {
+            await _safeDeleteDir(voiceDir);
+          }
+          if (activeTasks.contains(model.id)) {
+            _downloadingModelIds.add(model.id);
+            _progressByModelId[model.id] = 0.0;
+          }
+        }
+      }
+
+      _initialized = true;
+      _safeNotifyListeners();
+    } catch (e) {
+      _initError = 'Voice downloads could not be initialized. Bundled voice still works.';
+      _initialized = true;
+      _safeNotifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> downloadModel(RemoteModel model) async {
