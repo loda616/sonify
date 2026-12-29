@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/constants/models_directory.dart';
 import '../../../../core/di/service_locator.dart';
@@ -152,7 +151,7 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
         elevation: 0,
       ),
       body: isLoading
-          ? _buildShimmerList(isDarkMode)
+          ? const Center(child: CircularProgressIndicator())
           : CustomScrollView(
               slivers: [
                 ..._cachedGroupedModels!.entries.map((entry) {
@@ -187,29 +186,6 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
                 const SliverPadding(padding: EdgeInsets.only(bottom: 20)),
               ],
             ),
-    );
-  }
-
-  Widget _buildShimmerList(bool isDarkMode) {
-    final baseColor = isDarkMode ? Colors.grey[800]! : Colors.grey[300]!;
-    final highlightColor = isDarkMode ? Colors.grey[700]! : Colors.grey[100]!;
-
-    return Shimmer.fromColors(
-      baseColor: baseColor,
-      highlightColor: highlightColor,
-      child: ListView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: 6,
-        padding: const EdgeInsets.only(top: 16),
-        itemBuilder: (_, __) => Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          height: 80,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
     );
   }
 

@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-import 'package:uuid/uuid.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sonify/core/models/audio_file.dart';
@@ -23,6 +23,9 @@ class AudioStorageService {
     return DateTime.now().difference(_lastCacheTime!) < _cacheMaxAge;
   }
 
+  String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32).toRadixString(16)}';
+
   /// Invalidate the cache (call after save/delete/rename)
   void invalidateCache() {
     _cachedAudios = null;
@@ -38,7 +41,7 @@ class AudioStorageService {
       }
 
       final audioDir = await _getAudioDirectory();
-      final id = const Uuid().v4();
+      final id = _newId();
 
       final ext =
           p.extension(audioPath).isNotEmpty ? p.extension(audioPath) : '.wav';
