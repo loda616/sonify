@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../../../../core/constants/models_directory.dart';
+import '../../../../core/di/service_locator.dart';
 import '../../../../core/models/remote_model.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../../services/model_downloader_service.dart';
 import '../../../../services/tts_service.dart';
-import '../../../../core/di/service_locator.dart';
-import '../../../../l10n/app_localizations.dart';
 import '../../../theme/presentation/providers/theme_provider.dart';
 
 class ModelManagerScreen extends StatefulWidget {
@@ -58,14 +59,78 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
     }
   }
 
+  Future<void> _confirmDeleteModel(
+    ModelDownloaderService downloader,
+    RemoteModel model,
+    bool isActive,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    if (model.isBundled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.modelCannotDeleteDefault),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.modelDeleteTitle),
+        content: Text(l10n.modelDeleteConfirm(model.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.genericCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: Text(l10n.genericDelete),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      if (isActive) {
+        await _ttsService.setActiveModel(ModelsDirectory.defaultBundledModel);
+      }
+      await downloader.deleteModel(model);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.modelDeleted),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.modelDeleteFailed),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final downloader = context.watch<ModelDownloaderService>();
     final allModels = downloader.allModels;
 
     // Memoize grouped models - only recalculate when allModels changes
-    if (_cachedGroupedModels == null ||
-        _cachedGroupedModels!.length != allModels.length) {
+    final totalCachedCount =
+        _cachedGroupedModels?.values.fold<int>(0, (sum, l) => sum + l.length);
+    if (_cachedGroupedModels == null || totalCachedCount != allModels.length) {
       _cachedGroupedModels = {};
       for (var model in allModels) {
         _cachedGroupedModels!.putIfAbsent(model.language, () => []).add(model);
@@ -86,47 +151,42 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
         centerTitle: true,
         elevation: 0,
       ),
-      body:
-          isLoading
-              ? _buildShimmerList(isDarkMode)
-              : CustomScrollView(
-                slivers: [
-                  ..._cachedGroupedModels!.entries.map((entry) {
-                    final language = entry.key;
-                    final models = entry.value;
+      body: isLoading
+          ? _buildShimmerList(isDarkMode)
+          : CustomScrollView(
+              slivers: [
+                ..._cachedGroupedModels!.entries.map((entry) {
+                  final language = entry.key;
+                  final models = entry.value;
 
-                    return SliverMainAxisGroup(
-                      slivers: [
-                        SliverPersistentHeader(
-                          pinned: true,
-                          delegate: _LanguageHeaderDelegate(
-                            language: language,
-                            isDarkMode: isDarkMode,
-                            themeColor:
-                                Theme.of(context).scaffoldBackgroundColor,
-                          ),
+                  return SliverMainAxisGroup(
+                    slivers: [
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _LanguageHeaderDelegate(
+                          language: language,
+                          isDarkMode: isDarkMode,
+                          themeColor: Theme.of(context).scaffoldBackgroundColor,
                         ),
-                        SliverList(
-                          delegate: SliverChildBuilderDelegate((
-                            context,
-                            index,
-                          ) {
-                            final model = models[index];
-                            return _buildModelCard(
-                              model,
-                              activeColor,
-                              isDarkMode,
-                              activeModelId,
-                            );
-                          }, childCount: models.length),
-                        ),
-                      ],
-                    );
-                  }),
-
-                  const SliverPadding(padding: EdgeInsets.only(bottom: 20)),
-                ],
-              ),
+                      ),
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final model = models[index];
+                          return _buildModelCard(
+                            downloader,
+                            model,
+                            activeColor,
+                            isDarkMode,
+                            activeModelId,
+                          );
+                        }, childCount: models.length),
+                      ),
+                    ],
+                  );
+                }),
+                const SliverPadding(padding: EdgeInsets.only(bottom: 20)),
+              ],
+            ),
     );
   }
 
@@ -141,32 +201,36 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
         physics: const NeverScrollableScrollPhysics(),
         itemCount: 6,
         padding: const EdgeInsets.only(top: 16),
-        itemBuilder:
-            (_, __) => Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              height: 80,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
+        itemBuilder: (_, __) => Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          height: 80,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildModelCard(
+    ModelDownloaderService downloader,
     RemoteModel model,
     Color activeColor,
     bool isDarkMode,
     String activeModelId,
   ) {
+    final l10n = AppLocalizations.of(context)!;
     final isActive = activeModelId == model.id;
+    final status = downloader.statusFor(model.id);
+    final isDownloaded = downloader.isDownloaded(model.id);
+    final progress = downloader.progressFor(model.id);
+    final error = downloader.errorFor(model.id);
 
     final cardColor = isDarkMode ? const Color(0xFF1E1E1E) : Colors.white;
-    final borderColor =
-        isActive
-            ? activeColor
-            : (isDarkMode ? Colors.grey[800]! : Colors.grey[200]!);
+    final borderColor = isActive
+        ? activeColor
+        : (isDarkMode ? Colors.grey[800]! : Colors.grey[200]!);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -189,110 +253,192 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () {
-            if (!isActive) {
-              _setActiveModel(model);
+            if (isDownloaded) {
+              if (!isActive) {
+                _setActiveModel(model);
+              }
+            } else if (status == ModelDownloadStatus.notDownloaded ||
+                status == ModelDownloadStatus.error) {
+              downloader.downloadModel(model);
             }
           },
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color:
-                        isActive
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isActive
                             ? activeColor.withValues(alpha: 0.15)
                             : (isDarkMode
                                 ? Colors.grey[800]
                                 : Colors.grey[100]),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.record_voice_over_rounded,
-                    color:
-                        isActive
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.record_voice_over_rounded,
+                        color: isActive
                             ? activeColor
                             : (isDarkMode
                                 ? Colors.grey[400]
                                 : Colors.grey[600]),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        model.name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Row(
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  isDarkMode
-                                      ? Colors.grey[800]
-                                      : Colors.grey[200],
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              AppLocalizations.of(
-                                context,
-                              )!.modelQuality(model.quality),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color:
-                                    isDarkMode
-                                        ? Colors.grey[300]
-                                        : Colors.grey[700],
-                              ),
+                          Text(
+                            model.name,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (model.isBundled) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    isDarkMode
-                                        ? Colors.green.withValues(alpha: 0.15)
-                                        : Colors.green.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                AppLocalizations.of(context)!.modelBundled,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                  color:
-                                      isDarkMode
-                                          ? Colors.green[300]
-                                          : Colors.green[700],
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDarkMode
+                                      ? Colors.grey[800]
+                                      : Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  l10n.modelQuality(model.quality),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDarkMode
+                                        ? Colors.grey[300]
+                                        : Colors.grey[700],
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              if (model.isBundled)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDarkMode
+                                        ? Colors.green.withValues(alpha: 0.15)
+                                        : Colors.green.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    l10n.modelBundled,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: isDarkMode
+                                          ? Colors.green[300]
+                                          : Colors.green[700],
+                                    ),
+                                  ),
+                                )
+                              else if (model.sizeBytes > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDarkMode
+                                        ? Colors.blueGrey.withValues(alpha: 0.2)
+                                        : Colors.blueGrey
+                                            .withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    l10n.modelStorageSize(
+                                      model.sizeMb.toStringAsFixed(1),
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: isDarkMode
+                                          ? Colors.blueGrey[200]
+                                          : Colors.blueGrey[700],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ],
+                      ),
+                    ),
+                    _buildTrailingAction(
+                      downloader,
+                      model,
+                      isActive,
+                      status,
+                      progress,
+                    ),
+                  ],
+                ),
+                if (status == ModelDownloadStatus.downloading) ...[
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(
+                    value: progress > 0 ? progress : null,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.modelDownloading((progress * 100).round().toString()),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                  ),
+                ] else if (status == ModelDownloadStatus.installing) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.modelInstalling,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                  ),
+                ] else if (status == ModelDownloadStatus.error &&
+                    error != null) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        size: 16,
+                        color: Colors.red,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          error.message,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.red,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-                _buildTrailingAction(model, isActive),
+                ],
               ],
             ),
           ),
@@ -301,40 +447,88 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
     );
   }
 
-  Widget _buildTrailingAction(RemoteModel model, bool isActive) {
-    if (isActive) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.green.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: Colors.green.withValues(alpha: 0.5),
-            width: 1.5,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              size: 16,
-              color: Colors.green,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              AppLocalizations.of(context)!.modelActive,
-              style: const TextStyle(
-                color: Colors.green,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
+  Widget _buildTrailingAction(
+    ModelDownloaderService downloader,
+    RemoteModel model,
+    bool isActive,
+    ModelDownloadStatus status,
+    double progress,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+
+    if (status == ModelDownloadStatus.downloading) {
+      return IconButton(
+        tooltip: l10n.modelCancelDownload,
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => downloader.cancelDownload(model),
       );
     }
-    return const SizedBox.shrink();
+
+    if (status == ModelDownloadStatus.installing) {
+      return const SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+
+    if (status == ModelDownloadStatus.notDownloaded ||
+        status == ModelDownloadStatus.error) {
+      return IconButton(
+        tooltip: l10n.modelDownloadVoice,
+        icon: Icon(
+          status == ModelDownloadStatus.error
+              ? Icons.refresh_rounded
+              : Icons.download_rounded,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        onPressed: () => downloader.downloadModel(model),
+      );
+    }
+
+    // Downloaded or bundled
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isActive)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.green.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: Colors.green.withValues(alpha: 0.5),
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 16,
+                  color: Colors.green,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  l10n.modelActive,
+                  style: const TextStyle(
+                    color: Colors.green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (!model.isBundled)
+          IconButton(
+            tooltip: l10n.modelDeleteVoice,
+            icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+            onPressed: () => _confirmDeleteModel(downloader, model, isActive),
+          ),
+      ],
+    );
   }
 }
 

@@ -5,11 +5,11 @@ Sonify is a free, open-source, fully offline text-to-speech app built with Flutt
 ## Features
 
 - Offline text-to-speech powered by Piper voice models running through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
-- Three bundled voices:
+- Bundled offline voice:
+  - **Kareem (كريم)** — Arabic (Jordan), male
+- Downloadable voice model catalog with a built-in model manager:
   - **Lessac** — English (US), female
   - **Ryan** — English (US), male
-  - **Kareem (كريم)** — Arabic (Jordan), male
-- Downloadable voice model catalog with a built-in model manager
 - Adjustable speech rate
 - Save, play, share, and export generated audio
 - Arabic and English interface

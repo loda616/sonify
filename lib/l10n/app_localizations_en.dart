@@ -71,12 +71,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get ttsEngineError =>
-      'Voice engine failed to load. Try restarting the app.';
+  String get ttsEngineError => 'Voice engine failed to load. Try restarting the app.';
 
   @override
-  String get ttsGenerationError =>
-      'Could not generate speech. Try shorter text.';
+  String get ttsGenerationError => 'Could not generate speech. Try shorter text.';
 
   @override
   String get ttsPreviewFailed => 'Preview failed';
@@ -132,8 +130,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedEmpty => 'No saved audio files yet';
 
   @override
-  String get savedEmptyHint =>
-      'Convert text to speech and save audio files to see them here';
+  String get savedEmptyHint => 'Convert text to speech and save audio files to see them here';
 
   @override
   String get savedDeleteConfirmTitle => 'Confirm Delete';
@@ -219,8 +216,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDiscoverVoices => 'Select Voice';
 
   @override
-  String get settingsDiscoverVoicesDesc =>
-      'Choose from built-in Arabic & English voices';
+  String get settingsDiscoverVoicesDesc => 'Choose from built-in Arabic & English voices';
 
   @override
   String get settingsStorage => 'Storage';
@@ -235,8 +231,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsClearConfirmTitle => 'Confirm Deletion';
 
   @override
-  String get settingsClearConfirmMessage =>
-      'Are you sure you want to delete all saved audio files? This action cannot be undone.';
+  String get settingsClearConfirmMessage => 'Are you sure you want to delete all saved audio files? This action cannot be undone.';
 
   @override
   String get settingsClearSuccess => 'All audio files have been deleted';
@@ -245,8 +240,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsExportAll => 'Export All Audio Files';
 
   @override
-  String get settingsExportAllDesc =>
-      'Export all audio files to device storage';
+  String get settingsExportAllDesc => 'Export all audio files to device storage';
 
   @override
   String settingsExportSuccess(String path) {
@@ -257,12 +251,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAbout => 'About';
 
   @override
-  String get settingsAboutDescription =>
-      'Sonify transforms text into natural-sounding speech using Piper AI, powered by sherpa-onnx. Fully offline — no internet required.';
+  String get settingsAboutDescription => 'Sonify transforms text into natural-sounding speech using Piper AI, powered by sherpa-onnx. Fully offline — no internet required.';
 
   @override
-  String get settingsAboutTechInfo =>
-      'Voice Model: Piper Lessac (English)\nEngine: sherpa-onnx\nLicense: Apache 2.0 / MIT';
+  String get settingsAboutTechInfo => 'Bundled Voice: Piper Kareem (Arabic); English voices downloadable\nEngine: sherpa-onnx (Apache 2.0) & eSpeak NG (GPL-3.0)\nLicense: GPL-3.0-or-later';
 
   @override
   String get modelManagerTitle => 'Manage Voices';
@@ -292,12 +284,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelDeleteFailed => 'Failed to delete voice. Please try again.';
 
   @override
-  String get modelActivateFailed =>
-      'Failed to activate voice. Please try again.';
+  String get modelActivateFailed => 'Failed to activate voice. Please try again.';
 
   @override
-  String get modelCannotDeleteDefault =>
-      'Cannot delete the default bundled model.';
+  String get modelCannotDeleteDefault => 'Cannot delete the default bundled model.';
 
   @override
   String modelQuality(String quality) {
@@ -337,8 +327,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelInfoTitle => 'About Voice Models';
 
   @override
-  String get modelInfoDescription =>
-      'Sonify uses Piper TTS — free, open-source voices that work 100% offline. All models are from the sherpa-onnx project.';
+  String get modelInfoDescription => 'Sonify uses Piper TTS — free, open-source voices that work 100% offline. All models are from the sherpa-onnx project.';
 
   @override
   String get modelBrowseAll => 'Browse All Voices';
@@ -396,12 +385,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelInstallFailed => 'Failed to install voice. Please try again.';
 
   @override
-  String get modelInstallCorrupted =>
-      'Installation failed — model files are missing or corrupted. Please try again.';
+  String get modelInstallCorrupted => 'Installation failed — model files are missing or corrupted. Please try again.';
 
   @override
-  String get modelImportUrlUnreachable =>
-      'Could not reach the URL. Check the link and your connection.';
+  String get modelImportUrlUnreachable => 'Could not reach the URL. Check the link and your connection.';
 
   @override
   String get genericCancel => 'Cancel';

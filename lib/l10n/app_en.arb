@@ -124,7 +124,7 @@
   },
   "settingsAbout": "About",
   "settingsAboutDescription": "Sonify transforms text into natural-sounding speech using Piper AI, powered by sherpa-onnx. Fully offline — no internet required.",
-  "settingsAboutTechInfo": "Voice Model: Piper Lessac (English)\nEngine: sherpa-onnx\nLicense: Apache 2.0 / MIT",
+  "settingsAboutTechInfo": "Bundled Voice: Piper Kareem (Arabic); English voices downloadable\nEngine: sherpa-onnx (Apache 2.0) & eSpeak NG (GPL-3.0)\nLicense: GPL-3.0-or-later",
 
   "modelManagerTitle": "Manage Voices",
   "modelDownloaded": "{name} downloaded successfully!",

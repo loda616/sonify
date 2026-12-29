@@ -32,7 +32,7 @@ class TtsEngine {
   static const String _assetPrefix = 'assets/tts-model';
   static const String _sharedEspeakPath = 'assets/espeak-ng-data';
 
-  String _currentModelDir = 'vits-piper-en_US-lessac-medium';
+  String _currentModelDir = 'vits-piper-ar_JO-kareem-medium';
   bool _isCurrentModelBundled = true;
 
   bool get isInitialized => _isInitialized;
@@ -87,6 +87,7 @@ class TtsEngine {
           modelRootPath = p.join(appDir.path, _currentModelDir);
         } else {
           final appDir = await getApplicationSupportDirectory();
+          await _ensureSharedEspeakData(appDir.path);
           modelRootPath = p.join(
             appDir.path,
             'downloaded_models',
@@ -318,18 +319,7 @@ class TtsEngine {
     int skippedCount = 0;
 
     // Copy shared espeak-ng-data if not already present OR if incomplete.
-    // Check for the 'lang' subdirectory as a completeness indicator — older
-    // installs may have the root dir but be missing lang/ (which contains the
-    // voice definitions that eSpeak-ng needs to set its voice).
-    final sharedEspeakDir = Directory(p.join(appDir.path, 'espeak-ng-data'));
-    final sharedEspeakLangDir = Directory(
-      p.join(appDir.path, 'espeak-ng-data', 'lang'),
-    );
-    if (!await sharedEspeakDir.exists() ||
-        !await sharedEspeakLangDir.exists()) {
-      debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
-      await _copySharedEspeakData(appDir.path);
-    }
+    await _ensureSharedEspeakData(appDir.path);
 
     // Process files in parallel for faster copying
     final futures = <Future>[];
@@ -349,6 +339,19 @@ class TtsEngine {
     debugPrint(
       'Copied $copiedCount/${modelAssets.length} model files ($skippedCount skipped)',
     );
+  }
+
+  /// Ensure shared espeak-ng-data is present in app support directory.
+  Future<void> _ensureSharedEspeakData(String appDirPath) async {
+    final sharedEspeakDir = Directory(p.join(appDirPath, 'espeak-ng-data'));
+    final sharedEspeakLangDir = Directory(
+      p.join(appDirPath, 'espeak-ng-data', 'lang'),
+    );
+    if (!await sharedEspeakDir.exists() ||
+        !await sharedEspeakLangDir.exists()) {
+      debugPrint('Copying shared espeak-ng-data (missing or incomplete)...');
+      await _copySharedEspeakData(appDirPath);
+    }
   }
 
   /// Copy shared espeak-ng-data to app support directory (once for all models).

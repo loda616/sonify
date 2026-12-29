@@ -7,6 +7,7 @@ class RemoteModel {
   final String downloadUrl;
   final bool isCustom;
   final bool isBundled;
+  final int sizeBytes;
 
   const RemoteModel({
     required this.id,
@@ -17,7 +18,11 @@ class RemoteModel {
     required this.downloadUrl,
     this.isCustom = false,
     this.isBundled = false,
+    this.sizeBytes = 0,
   });
+
+  /// Download size in megabytes (MiB).
+  double get sizeMb => sizeBytes / (1024 * 1024);
 
   /// The local directory name this model unzips to.
   String get directoryName => filename.replaceAll('.tar.bz2', '');
@@ -31,6 +36,7 @@ class RemoteModel {
     'downloadUrl': downloadUrl,
     'isCustom': isCustom,
     'isBundled': isBundled,
+    'sizeBytes': sizeBytes,
   };
 
   factory RemoteModel.fromJson(Map<String, dynamic> json) => RemoteModel(
@@ -42,5 +48,6 @@ class RemoteModel {
     downloadUrl: json['downloadUrl'] as String,
     isCustom: json['isCustom'] as bool? ?? false,
     isBundled: json['isBundled'] as bool? ?? false,
+    sizeBytes: json['sizeBytes'] as int? ?? 0,
   );
 }

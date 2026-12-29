@@ -14,7 +14,7 @@ class TTSService extends ChangeNotifier {
   final TtsEngine engine;
   final AudioStorageService storage;
 
-  RemoteModel _activeModel = ModelsDirectory.catalog.first;
+  RemoteModel _activeModel = ModelsDirectory.defaultBundledModel;
   RemoteModel get activeModel => _activeModel;
 
   final Completer<void> _initCompleter = Completer<void>();
@@ -33,14 +33,24 @@ class TTSService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final modelId = prefs.getString(AppConstants.storageKeyDefaultModelId);
+      final defaultModel = ModelsDirectory.defaultBundledModel;
       if (modelId != null) {
         final model = ModelsDirectory.catalog.firstWhere(
           (m) => m.id == modelId,
-          orElse: () => ModelsDirectory.catalog.first,
+          orElse: () => defaultModel,
         );
-        await setActiveModel(model);
+        try {
+          await setActiveModel(model);
+        } catch (_) {
+          // Persisted downloaded voice was removed or unavailable; fall back to bundled voice.
+          if (model.id != defaultModel.id) {
+            await setActiveModel(defaultModel);
+          } else {
+            rethrow;
+          }
+        }
       } else {
-        await setActiveModel(ModelsDirectory.catalog.first);
+        await setActiveModel(defaultModel);
       }
       if (!_initCompleter.isCompleted) _initCompleter.complete();
     } catch (e) {

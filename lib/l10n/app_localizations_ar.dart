@@ -71,8 +71,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get ttsEngineError =>
-      'فشل تحميل محرك الصوت. حاول إعادة تشغيل التطبيق.';
+  String get ttsEngineError => 'فشل تحميل محرك الصوت. حاول إعادة تشغيل التطبيق.';
 
   @override
   String get ttsGenerationError => 'تعذر توليد الكلام. جرّب نصاً أقصر.';
@@ -131,8 +130,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get savedEmpty => 'لا توجد ملفات صوتية محفوظة بعد';
 
   @override
-  String get savedEmptyHint =>
-      'حوّل النص إلى كلام واحفظ الملفات الصوتية لتظهر هنا';
+  String get savedEmptyHint => 'حوّل النص إلى كلام واحفظ الملفات الصوتية لتظهر هنا';
 
   @override
   String get savedDeleteConfirmTitle => 'تأكيد الحذف';
@@ -218,8 +216,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsDiscoverVoices => 'اختر الصوت';
 
   @override
-  String get settingsDiscoverVoicesDesc =>
-      'اختر من الأصوات العربية والإنجليزية المدمجة';
+  String get settingsDiscoverVoicesDesc => 'اختر من الأصوات العربية والإنجليزية المدمجة';
 
   @override
   String get settingsStorage => 'التخزين';
@@ -234,8 +231,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsClearConfirmTitle => 'تأكيد الحذف';
 
   @override
-  String get settingsClearConfirmMessage =>
-      'هل أنت متأكد من حذف جميع الملفات الصوتية المحفوظة؟ لا يمكن التراجع عن هذا الإجراء.';
+  String get settingsClearConfirmMessage => 'هل أنت متأكد من حذف جميع الملفات الصوتية المحفوظة؟ لا يمكن التراجع عن هذا الإجراء.';
 
   @override
   String get settingsClearSuccess => 'تم حذف جميع الملفات الصوتية';
@@ -244,8 +240,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsExportAll => 'تصدير جميع الصوتيات';
 
   @override
-  String get settingsExportAllDesc =>
-      'تصدير جميع الملفات الصوتية إلى ذاكرة الجهاز';
+  String get settingsExportAllDesc => 'تصدير جميع الملفات الصوتية إلى ذاكرة الجهاز';
 
   @override
   String settingsExportSuccess(String path) {
@@ -256,12 +251,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsAbout => 'حول التطبيق';
 
   @override
-  String get settingsAboutDescription =>
-      'Sonify يحوّل النص إلى كلام طبيعي باستخدام Piper AI، مدعوم بـ sherpa-onnx. يعمل بالكامل بدون إنترنت.';
+  String get settingsAboutDescription => 'Sonify يحوّل النص إلى كلام طبيعي باستخدام Piper AI، مدعوم بـ sherpa-onnx. يعمل بالكامل بدون إنترنت.';
 
   @override
-  String get settingsAboutTechInfo =>
-      'نموذج الصوت: Piper Lessac (إنجليزي)\nالمحرك: sherpa-onnx\nالرخصة: Apache 2.0 / MIT';
+  String get settingsAboutTechInfo => 'الصوت المدمج: كريم (العربية)؛ الأصوات الإنجليزية قابلة للتحميل\nالمحرك: sherpa-onnx (Apache 2.0) و eSpeak NG (GPL-3.0)\nالرخصة: GPL-3.0-or-later';
 
   @override
   String get modelManagerTitle => 'إدارة الأصوات';
@@ -294,8 +287,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelActivateFailed => 'فشل تفعيل الصوت. يرجى المحاولة مرة أخرى.';
 
   @override
-  String get modelCannotDeleteDefault =>
-      'لا يمكن حذف النموذج الافتراضي المدمج.';
+  String get modelCannotDeleteDefault => 'لا يمكن حذف النموذج الافتراضي المدمج.';
 
   @override
   String modelQuality(String quality) {
@@ -335,8 +327,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelInfoTitle => 'حول نماذج الأصوات';
 
   @override
-  String get modelInfoDescription =>
-      'Sonify يستخدم Piper TTS — أصوات مجانية ومفتوحة المصدر تعمل بدون إنترنت. جميع النماذج من مشروع sherpa-onnx.';
+  String get modelInfoDescription => 'Sonify يستخدم Piper TTS — أصوات مجانية ومفتوحة المصدر تعمل بدون إنترنت. جميع النماذج من مشروع sherpa-onnx.';
 
   @override
   String get modelBrowseAll => 'تصفح جميع الأصوات';
@@ -394,12 +385,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelInstallFailed => 'فشل تثبيت الصوت. يرجى المحاولة مرة أخرى.';
 
   @override
-  String get modelInstallCorrupted =>
-      'فشل التثبيت — ملفات النموذج مفقودة أو تالفة. يرجى المحاولة مرة أخرى.';
+  String get modelInstallCorrupted => 'فشل التثبيت — ملفات النموذج مفقودة أو تالفة. يرجى المحاولة مرة أخرى.';
 
   @override
-  String get modelImportUrlUnreachable =>
-      'تعذر الوصول إلى الرابط. تحقق من الرابط واتصالك بالإنترنت.';
+  String get modelImportUrlUnreachable => 'تعذر الوصول إلى الرابط. تحقق من الرابط واتصالك بالإنترنت.';
 
   @override
   String get genericCancel => 'إلغاء';
