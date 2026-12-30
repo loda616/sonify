@@ -70,7 +70,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   final _TextMetricsCache _metricsCache = _TextMetricsCache();
 
   bool _isGenerating = false;
-  bool _batchCancelled = false;
+  int _generationSessionId = 0;
   String? _generatedAudioPath;
   late TTSService _ttsService;
   double _speed = AppConstants.defaultSpeed;
@@ -134,7 +134,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
   }
 
   Future<void> _cancelGeneration() async {
-    _batchCancelled = true;
+    _generationSessionId++;
     await _ttsService.stop();
     if (mounted) {
       setState(() {
@@ -157,9 +157,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
       return;
     }
 
+    final sessionId = ++_generationSessionId;
     setState(() {
       _isGenerating = true;
-      _batchCancelled = false;
       _generatedAudioPath = null;
     });
 
@@ -169,14 +169,14 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
         voice: AppConstants.defaultVoice,
         speed: _speed,
       );
-      if (mounted) {
+      if (mounted && sessionId == _generationSessionId) {
         setState(() => _generatedAudioPath = audioPath);
         _addToHistory(text);
       }
     } on TtsCancelledException {
       // User cancelled — return cleanly to idle without an error snackbar.
     } catch (e) {
-      if (mounted) {
+      if (mounted && sessionId == _generationSessionId) {
         String message = l10n.genericError;
         if (e is TtsInitializationException) {
           message = l10n.ttsEngineError;
@@ -186,7 +186,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
         _showErrorSnackBar(message);
       }
     } finally {
-      if (mounted) setState(() => _isGenerating = false);
+      if (mounted && sessionId == _generationSessionId) {
+        setState(() => _isGenerating = false);
+      }
     }
   }
 
@@ -196,9 +198,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
 
     if (paragraphs.isEmpty) return;
 
+    final sessionId = ++_generationSessionId;
     setState(() {
       _isGenerating = true;
-      _batchCancelled = false;
       _generatedAudioPath = null;
       _batchTotalParts = paragraphs.length;
       _batchCurrentPart = 0;
@@ -207,7 +209,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
     int successCount = 0;
     try {
       for (int i = 0; i < paragraphs.length; i++) {
-        if (!mounted || _batchCancelled) break;
+        if (!mounted || sessionId != _generationSessionId) break;
         setState(() => _batchCurrentPart = i + 1);
 
         final audioPath = await _ttsService.generateSpeech(
@@ -216,7 +218,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
           speed: _speed,
         );
 
-        if (!mounted || _batchCancelled) break;
+        if (!mounted || sessionId != _generationSessionId) break;
 
         final snippet = paragraphs[i].length > 25
             ? paragraphs[i].substring(0, 25)
@@ -224,14 +226,14 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
         await _ttsService.saveAudio(audioPath, 'Part ${i + 1}: $snippet');
         successCount++;
       }
-      if (mounted && !_batchCancelled) {
+      if (mounted && sessionId == _generationSessionId) {
         _showSuccessSnackBar(l10n.ttsBatchComplete(successCount));
         _addToHistory(_textController.text.trim());
       }
     } on TtsCancelledException {
       // User cancelled mid-batch — stop cleanly without saving partial part.
     } catch (e) {
-      if (mounted) {
+      if (mounted && sessionId == _generationSessionId) {
         String message = l10n.genericError;
         if (e is TtsInitializationException) {
           message = l10n.ttsEngineError;
@@ -241,10 +243,9 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
         _showErrorSnackBar(message);
       }
     } finally {
-      if (mounted) {
+      if (mounted && sessionId == _generationSessionId) {
         setState(() {
           _isGenerating = false;
-          _batchCancelled = false;
           _batchCurrentPart = 0;
           _batchTotalParts = 0;
         });

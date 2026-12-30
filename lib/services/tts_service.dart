@@ -1,28 +1,42 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sonify/core/constants/constants.dart';
+import 'package:sonify/core/constants/models_directory.dart';
+import 'package:sonify/core/errors/exceptions.dart';
 import 'package:sonify/core/models/audio_file.dart';
 import 'package:sonify/core/models/remote_model.dart';
-import 'package:sonify/core/constants/models_directory.dart';
-import 'package:sonify/core/constants/constants.dart';
-import 'package:sonify/core/errors/exceptions.dart';
 import 'package:sonify/core/utils/text_chunker.dart';
-import 'package:sonify/services/tts_engine.dart';
 import 'package:sonify/services/audio_storage_service.dart';
+import 'package:sonify/services/tts_engine.dart';
 
 /// Facade that combines TTS generation and audio storage.
 ///
-/// Concurrency & state contract:
-/// - All engine operations (`initialize`, `setActiveModel`, `generateSpeech`)
-///   execute through a single FIFO serialized queue (`_enqueue`), so the native
-///   TTS handle is never mutated or freed while synthesis is in flight.
+/// Concurrency, queue & token lifecycle:
+/// - All engine operations (`ensureInitialized`, `reinitialize`,
+///   `setActiveModel`, `generateSpeech`, `getAvailableVoices`) execute through
+///   a single FIFO serialized queue (`_enqueue`), so the native TTS handle is
+///   never mutated or freed while synthesis is in flight.
+/// - Generation token lifecycle (Task 21):
+///   1. Each `generateSpeech` call allocates a monotonically increasing integer
+///      token (`++_generationTokenCounter`) and sets `_currentGenerationToken`
+///      to that token along with its own [CancellationToken].
+///   2. `stop()` cancels ONLY the token that is current at call time and resets
+///      generation UI state through the same `token == _currentGenerationToken`
+///      guard.
+///   3. When the FIFO queue reaches a queued generation entry whose
+///      [CancellationToken] is already cancelled, it skips native synthesis
+///      entirely and completes with [TtsCancelledException].
+///   4. Every state mutation (progress, completion, error, `finally` cleanup)
+///      checks `token == _currentGenerationToken` and is a no-op for stale
+///      tokens, so a late `finally` from generation A can never clear
+///      generation B's in-progress state.
 /// - Calling [setActiveModel] while speech generation is in flight cancels the
 ///   in-flight generation first via [stop], then queues the model switch behind
 ///   it so the old model is freed only after the worker finishes/discards the
 ///   current chunk.
-/// - Generation progress ([isGenerating], [currentChunk], [totalChunks]) is
-///   exposed via [ChangeNotifier] so UI listeners update per chunk.
 class TTSService extends ChangeNotifier {
   final TtsEngine engine;
   final AudioStorageService storage;
@@ -30,16 +44,20 @@ class TTSService extends ChangeNotifier {
   RemoteModel _activeModel = ModelsDirectory.defaultBundledModel;
   RemoteModel get activeModel => _activeModel;
 
-  final Completer<void> _initCompleter = Completer<void>();
+  /// Progress (0.0 to 1.0) of first-launch bundled asset copy, or `null` when idle.
+  ValueListenable<double?> get copyProgress => engine.copyProgress;
 
-  /// Completes when the persisted default model has been loaded.
-  Future<void> get initialized => _initCompleter.future;
-
-  // ──── Serialized FIFO operation queue (Task 15) ────
+  // ──── Serialized FIFO operation queue (Tasks 15 & 22) ────
   Future<void> _opQueue = Future<void>.value();
+  bool _isEngineInitialized = false;
+  String? _loadedModelId;
+  bool _hasExplicitModelSwitch = false;
+  Future<void>? _inFlightInit;
 
-  // ──── Generation progress & cancellation state (Task 14) ────
-  CancellationToken? _activeCancelToken;
+  // ──── Generation token & cancellation state (Task 21) ────
+  int _generationTokenCounter = 0;
+  int _currentGenerationToken = 0;
+  final Map<int, CancellationToken> _cancelTokens = {};
   bool _isGenerating = false;
   int _currentChunk = 0;
   int _totalChunks = 0;
@@ -48,6 +66,10 @@ class TTSService extends ChangeNotifier {
   bool get isGenerating => _isGenerating;
   int get currentChunk => _currentChunk;
   int get totalChunks => _totalChunks;
+  bool get isEngineInitialized => _isEngineInitialized;
+
+  /// Completes when the initial model load finishes.
+  Future<void> get initialized => ensureInitialized();
 
   TTSService({
     required this.engine,
@@ -55,9 +77,7 @@ class TTSService extends ChangeNotifier {
     bool autoLoadDefaultModel = true,
   }) {
     if (autoLoadDefaultModel) {
-      _loadDefaultModel();
-    } else {
-      _initCompleter.complete();
+      unawaited(ensureInitialized().catchError((Object _) {}));
     }
   }
 
@@ -81,51 +101,174 @@ class TTSService extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadDefaultModel() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final modelId = prefs.getString(AppConstants.storageKeyDefaultModelId);
-      final defaultModel = ModelsDirectory.defaultBundledModel;
-      if (modelId != null) {
-        final model = ModelsDirectory.catalog.firstWhere(
-          (m) => m.id == modelId,
-          orElse: () => defaultModel,
-        );
-        try {
-          await setActiveModel(model);
-        } catch (_) {
-          // Persisted downloaded voice was removed or unavailable; fall back to bundled voice.
-          if (model.id != defaultModel.id) {
-            await setActiveModel(defaultModel);
-          } else {
-            rethrow;
-          }
-        }
-      } else {
-        await setActiveModel(defaultModel);
-      }
-      if (!_initCompleter.isCompleted) _initCompleter.complete();
-    } catch (e) {
-      if (kDebugMode) debugPrint('Failed to load default model: $e');
-      if (!_initCompleter.isCompleted) _initCompleter.completeError(e);
+  void _resetGenerationStateIfCurrent(int token) {
+    if (token != _currentGenerationToken) return;
+    if (_isGenerating || _currentChunk != 0 || _totalChunks != 0) {
+      _isGenerating = false;
+      _currentChunk = 0;
+      _totalChunks = 0;
+      _safeNotifyListeners();
     }
+  }
+
+  /// Ensures the engine is initialized for the active (or persisted default)
+  /// model through the serialized queue.
+  ///
+  /// Idempotent: if the active model is already loaded, completes immediately
+  /// without reloading. Concurrent calls coalesce into the in-flight init.
+  Future<void> ensureInitialized() {
+    if (_isEngineInitialized &&
+        _loadedModelId == _activeModel.id &&
+        engine.isInitialized) {
+      return Future<void>.value();
+    }
+    if (_inFlightInit != null) {
+      return _inFlightInit!;
+    }
+
+    late final Future<void> initFuture;
+    initFuture = _enqueue(() async {
+      if (_isEngineInitialized &&
+          _loadedModelId == _activeModel.id &&
+          engine.isInitialized) {
+        return;
+      }
+
+      RemoteModel targetModel = _activeModel;
+      final defaultModel = ModelsDirectory.defaultBundledModel;
+
+      if (!_hasExplicitModelSwitch) {
+        final prefs = await SharedPreferences.getInstance();
+        final savedId = prefs.getString(AppConstants.storageKeyDefaultModelId);
+        if (savedId != null) {
+          targetModel = ModelsDirectory.catalog.firstWhere(
+            (m) => m.id == savedId,
+            orElse: () => defaultModel,
+          );
+        }
+      }
+
+      try {
+        await engine.setModel(
+          targetModel.directoryName,
+          isBundled: targetModel.isBundled,
+        );
+        _activeModel = targetModel;
+        _loadedModelId = targetModel.id;
+        _isEngineInitialized = true;
+        _safeNotifyListeners();
+      } catch (_) {
+        // Persisted downloaded voice unavailable — fall back to bundled default.
+        if (targetModel.id != defaultModel.id) {
+          await engine.setModel(
+            defaultModel.directoryName,
+            isBundled: defaultModel.isBundled,
+          );
+          _activeModel = defaultModel;
+          _loadedModelId = defaultModel.id;
+          _isEngineInitialized = true;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            AppConstants.storageKeyDefaultModelId,
+            defaultModel.id,
+          );
+          _safeNotifyListeners();
+        } else {
+          _isEngineInitialized = false;
+          _loadedModelId = null;
+          rethrow;
+        }
+      }
+    }).whenComplete(() {
+      if (identical(_inFlightInit, initFuture)) {
+        _inFlightInit = null;
+      }
+    });
+
+    _inFlightInit = initFuture;
+    return initFuture;
+  }
+
+  /// Disposes any half-initialized engine and performs a fresh initialization
+  /// through the serialized queue (used by startup retry in Task 23).
+  Future<void> reinitialize() {
+    if (_inFlightInit != null) {
+      return _inFlightInit!;
+    }
+
+    late final Future<void> retryFuture;
+    retryFuture = _enqueue(() async {
+      await engine.dispose();
+      _isEngineInitialized = false;
+      _loadedModelId = null;
+
+      RemoteModel targetModel = _activeModel;
+      final defaultModel = ModelsDirectory.defaultBundledModel;
+
+      if (!_hasExplicitModelSwitch) {
+        final prefs = await SharedPreferences.getInstance();
+        final savedId = prefs.getString(AppConstants.storageKeyDefaultModelId);
+        if (savedId != null) {
+          targetModel = ModelsDirectory.catalog.firstWhere(
+            (m) => m.id == savedId,
+            orElse: () => defaultModel,
+          );
+        }
+      }
+
+      try {
+        await engine.setModel(
+          targetModel.directoryName,
+          isBundled: targetModel.isBundled,
+        );
+        _activeModel = targetModel;
+        _loadedModelId = targetModel.id;
+        _isEngineInitialized = true;
+        _safeNotifyListeners();
+      } catch (_) {
+        if (targetModel.id != defaultModel.id) {
+          await engine.setModel(
+            defaultModel.directoryName,
+            isBundled: defaultModel.isBundled,
+          );
+          _activeModel = defaultModel;
+          _loadedModelId = defaultModel.id;
+          _isEngineInitialized = true;
+          _safeNotifyListeners();
+        } else {
+          await engine.dispose();
+          _isEngineInitialized = false;
+          _loadedModelId = null;
+          rethrow;
+        }
+      }
+    }).whenComplete(() {
+      if (identical(_inFlightInit, retryFuture)) {
+        _inFlightInit = null;
+      }
+    });
+
+    _inFlightInit = retryFuture;
+    return retryFuture;
   }
 
   /// Switches the active TTS model.
   ///
-  /// If a generation is currently in flight, it is cancelled first via [stop],
-  /// and the switch executes in FIFO order on the serialized operation queue.
-  /// If switching fails, [_activeModel] and persisted preferences stay unchanged.
+  /// If a generation is currently in flight or queued, it is cancelled first
+  /// via [stop], and the switch executes in FIFO order on the serialized
+  /// operation queue. If switching fails, [_activeModel] and persisted
+  /// preferences stay unchanged.
   Future<void> setActiveModel(RemoteModel model) async {
-    if (_isGenerating) {
-      await stop();
-    }
+    await stop();
+    _hasExplicitModelSwitch = true;
 
     return _enqueue(() async {
       await engine.setModel(model.directoryName, isBundled: model.isBundled);
 
       // Persist only after the switch actually succeeded.
       _activeModel = model;
+      _loadedModelId = model.id;
+      _isEngineInitialized = true;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(AppConstants.storageKeyDefaultModelId, model.id);
       _safeNotifyListeners();
@@ -137,30 +280,40 @@ class TTSService extends ChangeNotifier {
     String voice = 'Default',
     double speed = 1.0,
   }) async {
-    try {
-      await initialized;
-    } catch (_) {
-      if (kDebugMode) {
-        debugPrint(
-          'Default model init had failed, attempting generation anyway',
-        );
-      }
-    }
+    // Allocate a new monotonically increasing token and supersede any older token.
+    final int token = ++_generationTokenCounter;
+    final cancelToken = CancellationToken();
+    _cancelTokens[token] = cancelToken;
+    _currentGenerationToken = token;
 
-    final token = CancellationToken();
+    _isGenerating = true;
+    _currentChunk = 0;
+    _totalChunks = 0;
+    _safeNotifyListeners();
 
     return _enqueue(() async {
-      if (token.isCancelled) {
-        throw const TtsCancelledException();
-      }
-
-      _activeCancelToken = token;
-      _isGenerating = true;
-      _currentChunk = 0;
-      _totalChunks = 0;
-      _safeNotifyListeners();
-
       try {
+        // If cancelled while waiting in the queue, skip native generation completely.
+        if (cancelToken.isCancelled || token != _currentGenerationToken) {
+          throw const TtsCancelledException();
+        }
+
+        // Ensure the active model is initialized inside the same serialized queue.
+        if (!_isEngineInitialized ||
+            _loadedModelId != _activeModel.id ||
+            !engine.isInitialized) {
+          await engine.setModel(
+            _activeModel.directoryName,
+            isBundled: _activeModel.isBundled,
+          );
+          _loadedModelId = _activeModel.id;
+          _isEngineInitialized = true;
+        }
+
+        if (cancelToken.isCancelled || token != _currentGenerationToken) {
+          throw const TtsCancelledException();
+        }
+
         int speakerId = 0;
         if (voice != 'Default') {
           final match = RegExp(r'Speaker (\d+)').firstMatch(voice);
@@ -171,53 +324,50 @@ class TTSService extends ChangeNotifier {
         final maxSpeaker = max(0, engine.numSpeakers - 1);
         speakerId = speakerId.clamp(0, maxSpeaker);
 
-        return await engine.generateSpeech(
+        final outputPath = await engine.generateSpeech(
           text,
           speakerId: speakerId,
           speed: speed,
-          cancelToken: token,
+          cancelToken: cancelToken,
           onChunkProgress: (current, total) {
+            if (token != _currentGenerationToken || cancelToken.isCancelled) {
+              return;
+            }
             _currentChunk = current;
             _totalChunks = total;
             _safeNotifyListeners();
           },
         );
-      } finally {
-        if (identical(_activeCancelToken, token)) {
-          _activeCancelToken = null;
-          _isGenerating = false;
-          _currentChunk = 0;
-          _totalChunks = 0;
-          _safeNotifyListeners();
+
+        if (cancelToken.isCancelled || token != _currentGenerationToken) {
+          throw const TtsCancelledException();
         }
+
+        return outputPath;
+      } finally {
+        _cancelTokens.remove(token);
+        // Only reset shared UI state if this token is still the active generation.
+        _resetGenerationStateIfCurrent(token);
       }
     });
   }
 
-  /// Cancels any in-flight speech generation, discards mid-chunk results, and
-  /// returns generation state to idle.
+  /// Cancels ONLY the generation token that is current at call time.
+  ///
+  /// - If the generation is still queued, it will be skipped when dequeued.
+  /// - If it is mid-chunk, the current chunk finishes and its result is discarded.
+  /// - Never resets state belonging to a newer generation started afterwards.
   Future<void> stop() async {
-    _activeCancelToken?.cancel();
-    if (_isGenerating || _currentChunk != 0 || _totalChunks != 0) {
-      _isGenerating = false;
-      _currentChunk = 0;
-      _totalChunks = 0;
-      _safeNotifyListeners();
-    }
+    final targetToken = _currentGenerationToken;
+    if (targetToken == 0) return;
+
+    _cancelTokens[targetToken]?.cancel();
+    _resetGenerationStateIfCurrent(targetToken);
   }
 
   Future<List<String>> getAvailableVoices() async {
-    try {
-      await initialized;
-    } catch (_) {
-      if (kDebugMode) {
-        debugPrint(
-          'Default model init had failed, attempting voice load anyway',
-        );
-      }
-    }
+    await ensureInitialized();
     return _enqueue(() async {
-      await engine.initialize();
       final count = engine.numSpeakers;
       if (count <= 1) return ['Default'];
       return ['Default', ...List.generate(count, (i) => 'Speaker ${i + 1}')];
@@ -238,7 +388,10 @@ class TTSService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _activeCancelToken?.cancel();
+    for (final token in _cancelTokens.values) {
+      token.cancel();
+    }
+    _cancelTokens.clear();
     unawaited(engine.shutdown());
     super.dispose();
   }
