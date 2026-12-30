@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sonify/core/constants/constants.dart';
 import 'package:sonify/core/errors/exceptions.dart';
 import 'package:sonify/core/utils/text_chunker.dart';
 import 'package:sonify/services/asset_copy_manager.dart';
@@ -339,10 +340,8 @@ class TtsEngine {
   }
 
   AssetCopyManager _createCopyManager() => AssetCopyManager(
-    loadAssetBytes: (assetPath) async {
-      final data = await rootBundle.load(assetPath);
-      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    },
+    appVersion: AppConstants.appVersion,
+    loadAssetData: (assetPath) => rootBundle.load(assetPath),
   );
 
   Future<void> _copyModelAssets(String modelFolder) async {
@@ -380,10 +379,8 @@ class TtsEngine {
         targetRootDir: appDir.path,
         scope: 'model_$modelFolder',
         assetToRelativePath: assetMap,
-        onProgress: (completed, total) {
-          if (total > 0) {
-            copyProgress.value = completed / total;
-          }
+        onProgress: (progress) {
+          copyProgress.value = progress;
         },
       );
 
@@ -423,16 +420,15 @@ class TtsEngine {
       targetRootDir: appDirPath,
       scope: 'espeak_ng_data',
       assetToRelativePath: assetMap,
-      onProgress: (completed, total) {
-        if (total > 0) {
-          copyProgress.value = completed / total;
-        }
+      onProgress: (progress) {
+        copyProgress.value = progress;
       },
     );
 
-    if (kDebugMode && result.copiedCount > 0) {
+    if (kDebugMode &&
+        (result.copiedCount > 0 || result.removedOrphansCount > 0)) {
       debugPrint(
-        'Synced shared espeak-ng-data (${result.copiedCount} copied, ${result.skippedCount} skipped)',
+        'Synced shared espeak-ng-data (${result.copiedCount} copied, ${result.skippedCount} skipped, ${result.removedOrphansCount} orphans removed)',
       );
     }
   }
