@@ -11,6 +11,10 @@
   "splashPreparing": "Preparing voice model...",
   "splashReady": "Ready!",
   "splashFailed": "Failed to load. Tap to retry.",
+  "splashRetry": "Retry",
+  "splashErrorAssetCopy": "Could not prepare voice files on device storage. Tap Retry.",
+  "splashErrorEngineInit": "Could not start the speech engine. Tap Retry.",
+  "splashErrorDownloader": "Voice downloads unavailable; bundled voice is ready.",
 
   "ttsTitle": "Convert Text to Speech",
   "ttsHint": "Enter text to convert to speech...",

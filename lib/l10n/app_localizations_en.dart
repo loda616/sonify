@@ -33,6 +33,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get splashFailed => 'Failed to load. Tap to retry.';
 
   @override
+  String get splashRetry => 'Retry';
+
+  @override
+  String get splashErrorAssetCopy => 'Could not prepare voice files on device storage. Tap Retry.';
+
+  @override
+  String get splashErrorEngineInit => 'Could not start the speech engine. Tap Retry.';
+
+  @override
+  String get splashErrorDownloader => 'Voice downloads unavailable; bundled voice is ready.';
+
+  @override
   String get ttsTitle => 'Convert Text to Speech';
 
   @override

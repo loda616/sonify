@@ -143,6 +143,30 @@ abstract class AppLocalizations {
   /// **'Failed to load. Tap to retry.'**
   String get splashFailed;
 
+  /// No description provided for @splashRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get splashRetry;
+
+  /// No description provided for @splashErrorAssetCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare voice files on device storage. Tap Retry.'**
+  String get splashErrorAssetCopy;
+
+  /// No description provided for @splashErrorEngineInit.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not start the speech engine. Tap Retry.'**
+  String get splashErrorEngineInit;
+
+  /// No description provided for @splashErrorDownloader.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice downloads unavailable; bundled voice is ready.'**
+  String get splashErrorDownloader;
+
   /// No description provided for @ttsTitle.
   ///
   /// In en, this message translates to:

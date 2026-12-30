@@ -331,6 +331,13 @@ class ModelDownloaderService extends ChangeNotifier {
     }
   }
 
+  /// Resets initialization state and re-attempts downloader recovery (Task 23).
+  Future<void> reinitialize() async {
+    _initialized = false;
+    _initError = null;
+    await initialize();
+  }
+
   Future<void> downloadModel(RemoteModel model) async {
     if (model.isBundled || isDownloaded(model.id)) return;
     if (isDownloading(model.id) || isInstalling(model.id)) return;

@@ -33,6 +33,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get splashFailed => 'فشل التحميل. انقر لإعادة المحاولة.';
 
   @override
+  String get splashRetry => 'إعادة المحاولة';
+
+  @override
+  String get splashErrorAssetCopy => 'تعذر تجهيز ملفات الصوت على وحدة التخزين. اضغط إعادة المحاولة.';
+
+  @override
+  String get splashErrorEngineInit => 'تعذر تشغيل محرك النطق. اضغط إعادة المحاولة.';
+
+  @override
+  String get splashErrorDownloader => 'تحميل الأصوات غير متاح حالياً؛ الصوت المدمج جاهز.';
+
+  @override
   String get ttsTitle => 'تحويل النص إلى كلام';
 
   @override
