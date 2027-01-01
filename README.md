@@ -58,6 +58,12 @@ before redistributing voices or using generated audio commercially.
 
 Sonify is a free, non-commercial project.
 
+## Documentation
+
+All project documents are indexed in [docs/README.md](docs/README.md),
+including [fix investigations](docs/fixes/README.md) and
+[voice licenses](docs/licenses/VOICE_LICENSES.md).
+
 ## Contributing
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our
