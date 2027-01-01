@@ -1,0 +1,2 @@
+# Sherpa's Piper parser needs LF to recognize the space token on Android.
+assets/tts-model/**/tokens.txt text eol=lf
