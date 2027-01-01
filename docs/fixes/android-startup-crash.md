@@ -21,7 +21,7 @@ The stack went through `SherpaOnnxCreateOfflineTts`. On both attempts the proces
 
 ## Where the second 3 came from
 
-The [Kareem voice](../assets/tts-model/vits-piper-ar_JO-kareem-medium/ar_JO-kareem-medium.onnx.json) assigns ID 3 to a space and ID 133 to the digit 3. Both entries belong in [tokens.txt](../assets/tts-model/vits-piper-ar_JO-kareem-medium/tokens.txt). Here are the two rows with the normally invisible characters spelled out.
+The [Kareem voice](../../assets/tts-model/vits-piper-ar_JO-kareem-medium/ar_JO-kareem-medium.onnx.json) assigns ID 3 to a space and ID 133 to the digit 3. Both entries belong in [tokens.txt](../../assets/tts-model/vits-piper-ar_JO-kareem-medium/tokens.txt). Here are the two rows with the normally invisible characters spelled out.
 
 | Row | File contents | Meaning |
 | --- | --- | --- |
@@ -36,9 +36,9 @@ We reproduced this with the file extracted from the earlier APK. It was 1,113 by
 
 ## What changed
 
-- [Git checkout rules](../.gitattributes) keep bundled token files on LF even when a developer uses Windows. Git already stored the file with LF, which is why reviewing the file on GitHub alone didn't reveal the problem.
-- [The speech engine](../lib/services/tts_engine.dart) normalizes line endings before loading a voice and rejects duplicate symbols. The earlier cache version is retired so an upgrade refreshes the files on the phone.
-- [Startup recovery](../lib/services/tts_service.dart) handles an interrupted native initialization. If the app closes during that step, the next launch offers Retry. Retry rebuilds the bundled files and switches back to Kareem after a successful load. Downloaded voices and saved audio stay on the device.
+- [Git checkout rules](../../.gitattributes) keep bundled token files on LF even when a developer uses Windows. Git already stored the file with LF, which is why reviewing the file on GitHub alone didn't reveal the problem.
+- [The speech engine](../../lib/services/tts_engine.dart) normalizes line endings before loading a voice and rejects duplicate symbols. The earlier cache version is retired so an upgrade refreshes the files on the phone.
+- [Startup recovery](../../lib/services/tts_service.dart) handles an interrupted native initialization. If the app closes during that step, the next launch offers Retry. Retry rebuilds the bundled files and switches back to Kareem after a successful load. Downloaded voices and saved audio stay on the device.
 
 The full eSpeak dataset is still included in this build. Restoring it was an earlier troubleshooting step and adds about 16 MiB of uncompressed data. We can revisit that separately.
 
