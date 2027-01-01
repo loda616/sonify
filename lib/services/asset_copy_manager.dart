@@ -88,6 +88,8 @@ class AssetCopyManager {
     required String scope,
     required Map<String, String> assetToRelativePath,
     Map<String, int>? knownSizes,
+    bool forceCopy = false,
+    bool reuseLegacyFiles = true,
     void Function(double progress)? onProgress,
   }) async {
     final totalFiles = assetToRelativePath.length;
@@ -136,7 +138,9 @@ class AssetCopyManager {
     final recordedSizes = <String, int>{};
     int skippedCount = 0;
 
-    if (exactVersionMatch || isLegacyMigration) {
+    if (forceCopy) {
+      entriesToCopy.addAll(assetToRelativePath.entries);
+    } else if (exactVersionMatch || (reuseLegacyFiles && isLegacyMigration)) {
       for (final entry in assetToRelativePath.entries) {
         final relPath = entry.value;
         final expectedSize =

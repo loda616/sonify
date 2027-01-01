@@ -19,6 +19,15 @@ class TtsEngine {
 
   bool _isInitialized = false;
   bool _assetsCopied = false;
+  bool _repairRequested = false;
+  bool _interrupted = false;
+  bool get interruptedInitialization => _interrupted;
+
+  /// Only the serialized, user-initiated retry should bypass the marker.
+  void requestAssetRepair() {
+    _repairRequested = true;
+  }
+
   int _numSpeakers = 0;
 
   /// Lock to prevent concurrent initialization — replaces busy-wait polling
@@ -43,7 +52,7 @@ class TtsEngine {
   bool _isCurrentModelBundled = true;
 
   TtsEngine({TtsSynthesisBackend? backend})
-      : _backend = backend ?? IsolateTtsBackend();
+    : _backend = backend ?? IsolateTtsBackend();
 
   bool get isInitialized => _isInitialized;
   int get numSpeakers => _numSpeakers;
@@ -96,6 +105,21 @@ class TtsEngine {
 
     _initLock = Completer<void>();
     try {
+      final appDir = await getApplicationSupportDirectory();
+      final marker = File(p.join(appDir.path, '.sonify_native_init_v3'));
+      final repair = _repairRequested;
+      _repairRequested = false;
+      // Native exit(-1) terminates all isolates without running finally.
+      if (!repair && await marker.exists()) {
+        _interrupted = true;
+        throw const TtsInitializationException(
+          'Speech startup was interrupted',
+        );
+      }
+      if (repair) {
+        _assetsCopied = false;
+        _cachedModelPath = _cachedTokensPath = _cachedDataDir = null;
+      }
       if (_cachedModelPath != null &&
           _cachedTokensPath != null &&
           _cachedDataDir != null) {
@@ -106,14 +130,12 @@ class TtsEngine {
         String modelRootPath;
         if (_isCurrentModelBundled) {
           if (!_assetsCopied) {
-            await _copyModelAssets(_currentModelDir);
+            await _copyModelAssets(_currentModelDir, forceCopy: repair);
             _assetsCopied = true;
           }
-          final appDir = await getApplicationSupportDirectory();
           modelRootPath = p.join(appDir.path, _currentModelDir);
         } else {
-          final appDir = await getApplicationSupportDirectory();
-          await _ensureSharedEspeakData(appDir.path);
+          await _ensureSharedEspeakData(appDir.path, forceCopy: repair);
           modelRootPath = p.join(
             appDir.path,
             'downloaded_models',
@@ -129,10 +151,11 @@ class TtsEngine {
         }
 
         final allFiles = await modelDir.list(recursive: true).toList();
-        final onnxFiles = allFiles
-            .whereType<File>()
-            .where((f) => f.path.endsWith('.onnx'))
-            .toList();
+        final onnxFiles =
+            allFiles
+                .whereType<File>()
+                .where((f) => f.path.endsWith('.onnx'))
+                .toList();
         if (onnxFiles.isEmpty) {
           throw ModelNotFoundException(
             'No .onnx model file found in: $modelRootPath',
@@ -141,74 +164,30 @@ class TtsEngine {
         final modelPath = onnxFiles.first.path;
         final modelFileDir = Directory(p.dirname(modelPath));
 
-        String tokensPath = p.join(modelFileDir.path, _tokensFile);
-        if (!await File(tokensPath).exists()) {
-          const preferredNames = ['tokens.txt', 'lexicon.txt', 'bpe.vocab'];
-          final dirFiles = await modelFileDir.list().toList();
-          final txtFiles = dirFiles
-              .whereType<File>()
-              .where(
-                (f) => f.path.endsWith('.txt') || f.path.endsWith('.vocab'),
-              )
-              .toList();
-          File? bestMatch;
-          for (final name in preferredNames) {
-            bestMatch = txtFiles.cast<File?>().firstWhere(
-              (f) => f != null && p.basename(f.path).toLowerCase() == name,
-              orElse: () => null,
-            );
-            if (bestMatch != null) break;
-          }
-          bestMatch ??= txtFiles.isNotEmpty ? txtFiles.first : null;
-          if (bestMatch != null) {
-            tokensPath = bestMatch.path;
-          }
-        }
-
-        String dataDir = p.join(modelRootPath, _espeakDataDir);
-        if (!await Directory(dataDir).exists()) {
-          dataDir = p.join(modelFileDir.path, _espeakDataDir);
-        }
-        if (!await Directory(dataDir).exists()) {
-          final appDir = await getApplicationSupportDirectory();
-          final sharedEspeakDir = p.join(appDir.path, 'espeak-ng-data');
-          if (await Directory(sharedEspeakDir).exists()) {
-            dataDir = sharedEspeakDir;
-          } else {
-            if (kDebugMode) {
-              debugPrint('WARNING: espeak-ng-data not found. TTS may fail.');
-            }
-          }
-        }
-
         _cachedModelPath = modelPath;
-        _cachedTokensPath = tokensPath;
-        _cachedDataDir = dataDir;
+        _cachedTokensPath = p.join(modelFileDir.path, _tokensFile);
+        // A partial directory in a downloaded archive must not shadow the
+        // shared eSpeak bundle used by all supported voices.
+        _cachedDataDir = p.join(appDir.path, _espeakDataDir);
       }
 
+      await validateVoiceFiles(
+        modelPath: _cachedModelPath!,
+        tokensPath: _cachedTokensPath!,
+        dataDir: _cachedDataDir!,
+        arabic: _isCurrentModelBundled,
+      );
+      await marker.writeAsString(_currentModelDir, flush: true);
       try {
         _numSpeakers = await _backend.initialize(
           modelPath: _cachedModelPath!,
           tokensPath: _cachedTokensPath!,
           dataDir: _cachedDataDir!,
         );
-      } catch (e) {
-        if (_isCurrentModelBundled) {
-          if (kDebugMode) {
-            debugPrint('Model load failed, attempting re-copy: $e');
-          }
-          _assetsCopied = false;
-          await _copyModelAssets(_currentModelDir);
-          _numSpeakers = await _backend.initialize(
-            modelPath: _cachedModelPath!,
-            tokensPath: _cachedTokensPath!,
-            dataDir: _cachedDataDir!,
-          );
-        } else {
-          rethrow;
-        }
+      } finally {
+        await marker.delete();
       }
-
+      _interrupted = false;
       _isInitialized = true;
       if (kDebugMode) {
         debugPrint('TTS Engine ready: $_numSpeakers speaker(s)');
@@ -290,10 +269,7 @@ class TtsEngine {
       final combinedSamples = _combineSamples(chunkSamples, sampleRate);
 
       final tempDir = await getTemporaryDirectory();
-      final outputPath = p.join(
-        tempDir.path,
-        'sonify_${_newId()}.wav',
-      );
+      final outputPath = p.join(tempDir.path, 'sonify_${_newId()}.wav');
 
       final ok = await _backend.writeWave(
         filename: outputPath,
@@ -339,12 +315,83 @@ class TtsEngine {
     return result;
   }
 
+  static Future<void> validateVoiceFiles({
+    required String modelPath,
+    required String tokensPath,
+    required String dataDir,
+    required bool arabic,
+  }) async {
+    final model = File(modelPath);
+    if (!await model.exists() || await model.length() <= 10 * 1024 * 1024) {
+      throw const TtsInitializationException(
+        'Missing or truncated model asset',
+      );
+    }
+    final tokens = File(tokensPath);
+    await preparePiperTokens(tokens);
+    for (final name in [
+      'phondata',
+      'phonindex',
+      'phontab',
+      'intonations',
+      'en_dict',
+      'lang/gmw/en',
+      'lang/gmw/en-US',
+      if (arabic) ...['ar_dict', 'lang/sem/ar'],
+    ]) {
+      final file = File(p.join(dataDir, name));
+      if (!await file.exists() || await file.length() == 0) {
+        throw TtsInitializationException('Missing eSpeak asset: $name');
+      }
+    }
+  }
+
+  /// Android's stream parser treats a trailing CR on the space row as
+  /// another field, so "  3" becomes a duplicate of the digit in "3 133".
+  /// Preserve leading spaces and only normalize the line endings.
+  static Future<void> preparePiperTokens(File file) async {
+    if (!await file.exists()) {
+      throw const TtsInitializationException('Missing token asset');
+    }
+    final raw = await file.readAsString();
+    final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final seen = <String>{};
+    final rows = normalized.split('\n');
+    if (rows.last.isEmpty) rows.removeLast();
+    for (final row in rows) {
+      final separator = row.lastIndexOf(' ');
+      final token = separator > 0 ? row.substring(0, separator) : '';
+      final id = int.tryParse(row.substring(separator + 1));
+      if (id == null ||
+          id < 0 ||
+          token.isEmpty ||
+          (token != ' ' && RegExp(r'\s').hasMatch(token)) ||
+          !seen.add(token)) {
+        throw const TtsInitializationException(
+          'Invalid or duplicate token asset',
+        );
+      }
+    }
+    if (!seen.contains(' ')) {
+      throw const TtsInitializationException('Missing space token asset');
+    }
+    if (normalized != raw) {
+      final temp = File('${file.path}.lf.tmp');
+      await temp.writeAsString(normalized, flush: true);
+      await temp.rename(file.path);
+    }
+  }
+
   AssetCopyManager _createCopyManager() => AssetCopyManager(
-    appVersion: AppConstants.appVersion,
+    // Refresh even same-sized files once after upgrading the speech bundle.
+    appVersion: '${AppConstants.appVersion}-piper-lf-v3',
     loadAssetData: (assetPath) => rootBundle.load(assetPath),
   );
 
-  Future<void> _copyModelAssets(String modelFolder) async {
+  Future<void> _copyModelAssets(
+    String modelFolder, {
+    required bool forceCopy,
+  }) async {
     _cachedAssetManifest ??= await AssetManifest.loadFromAssetBundle(
       rootBundle,
     );
@@ -368,7 +415,7 @@ class TtsEngine {
     final copyManager = _createCopyManager();
 
     try {
-      await _ensureSharedEspeakData(appDir.path);
+      await _ensureSharedEspeakData(appDir.path, forceCopy: forceCopy);
 
       final assetMap = <String, String>{
         for (final assetPath in modelAssets)
@@ -379,6 +426,8 @@ class TtsEngine {
         targetRootDir: appDir.path,
         scope: 'model_$modelFolder',
         assetToRelativePath: assetMap,
+        forceCopy: forceCopy,
+        reuseLegacyFiles: false,
         onProgress: (progress) {
           copyProgress.value = progress;
         },
@@ -394,7 +443,10 @@ class TtsEngine {
     }
   }
 
-  Future<void> _ensureSharedEspeakData(String appDirPath) async {
+  Future<void> _ensureSharedEspeakData(
+    String appDirPath, {
+    required bool forceCopy,
+  }) async {
     _cachedAssetManifest ??= await AssetManifest.loadFromAssetBundle(
       rootBundle,
     );
@@ -404,10 +456,7 @@ class TtsEngine {
         allAssets.where((a) => a.startsWith('$_sharedEspeakPath/')).toList();
 
     if (espeakAssets.isEmpty) {
-      if (kDebugMode) {
-        debugPrint('WARNING: Shared espeak-ng-data not found in assets');
-      }
-      return;
+      throw const TtsInitializationException('Missing eSpeak assets');
     }
 
     final copyManager = _createCopyManager();
@@ -420,6 +469,8 @@ class TtsEngine {
       targetRootDir: appDirPath,
       scope: 'espeak_ng_data',
       assetToRelativePath: assetMap,
+      forceCopy: forceCopy,
+      reuseLegacyFiles: false,
       onProgress: (progress) {
         copyProgress.value = progress;
       },

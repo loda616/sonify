@@ -158,6 +158,7 @@ class TTSService extends ChangeNotifier {
         _isEngineInitialized = true;
         _safeNotifyListeners();
       } catch (_) {
+        if (engine.interruptedInitialization) rethrow;
         // Persisted downloaded voice unavailable — fall back to bundled default.
         if (targetModel.id != defaultModel.id) {
           await engine.setModel(
@@ -199,13 +200,17 @@ class TTSService extends ChangeNotifier {
     late final Future<void> retryFuture;
     retryFuture = _enqueue(() async {
       await engine.dispose();
+      final recovering = engine.interruptedInitialization;
+      engine.requestAssetRepair();
       _isEngineInitialized = false;
       _loadedModelId = null;
 
       RemoteModel targetModel = _activeModel;
       final defaultModel = ModelsDirectory.defaultBundledModel;
 
-      if (!_hasExplicitModelSwitch) {
+      if (recovering) {
+        targetModel = defaultModel;
+      } else if (!_hasExplicitModelSwitch) {
         final prefs = await SharedPreferences.getInstance();
         final savedId = prefs.getString(AppConstants.storageKeyDefaultModelId);
         if (savedId != null) {
@@ -224,6 +229,13 @@ class TTSService extends ChangeNotifier {
         _activeModel = targetModel;
         _loadedModelId = targetModel.id;
         _isEngineInitialized = true;
+        if (recovering) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            AppConstants.storageKeyDefaultModelId,
+            defaultModel.id,
+          );
+        }
         _safeNotifyListeners();
       } catch (_) {
         if (targetModel.id != defaultModel.id) {
