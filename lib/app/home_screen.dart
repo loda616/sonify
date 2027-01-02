@@ -32,35 +32,48 @@ class _HomeScreenState extends State<HomeScreen> {
           l10n.appTitle,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        actions: [
-          const ThemeSwitchWidget(),
-          const SizedBox(width: 16),
-        ],
+        actions: [const ThemeSwitchWidget(), const SizedBox(width: 16)],
       ),
-      body: SafeArea(
-        child: _screens[_selectedIndex],
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
-        items: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.record_voice_over),
-            label: l10n.navTextToSpeech,
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.library_music),
-            label: l10n.navSavedAudio,
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.settings),
-            label: l10n.navSettings,
-          ),
-        ],
+      body: SafeArea(child: _screens[_selectedIndex]),
+      bottomNavigationBar: SlideTransition(
+        position: (ModalRoute.of(context)?.animation ??
+                kAlwaysCompleteAnimation)
+            .drive(
+              CurveTween(
+                curve: const Interval(.15, 1, curve: Curves.easeOutCubic),
+              ),
+            )
+            .drive(
+              Tween(
+                begin:
+                    MediaQuery.disableAnimationsOf(context)
+                        ? Offset.zero
+                        : const Offset(0, .22),
+                end: Offset.zero,
+              ),
+            ),
+        child: BottomNavigationBar(
+          currentIndex: _selectedIndex,
+          onTap: (index) {
+            setState(() {
+              _selectedIndex = index;
+            });
+          },
+          items: [
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.record_voice_over),
+              label: l10n.navTextToSpeech,
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.library_music),
+              label: l10n.navSavedAudio,
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.settings),
+              label: l10n.navSettings,
+            ),
+          ],
+        ),
       ),
     );
   }

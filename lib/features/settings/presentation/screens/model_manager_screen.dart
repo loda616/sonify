@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/widgets/sound_wave_animation.dart';
+
 import '../../../../core/constants/models_directory.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/models/remote_model.dart';
@@ -30,7 +32,7 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
+      builder: (_) => const Center(child: SoundWaveAnimation(isAnimating: true)),
     );
     try {
       await _ttsService.setActiveModel(model);
@@ -151,7 +153,7 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
         elevation: 0,
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: SoundWaveAnimation(isAnimating: true))
           : CustomScrollView(
               slivers: [
                 if (downloader.initError != null)
@@ -367,8 +369,8 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: isDarkMode
-                                        ? Colors.blueGrey.withValues(alpha: 0.2)
-                                        : Colors.blueGrey
+                                        ? Colors.grey.withValues(alpha: 0.2)
+                                        : Colors.grey
                                             .withValues(alpha: 0.1),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
@@ -380,8 +382,8 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
                                       fontSize: 11,
                                       fontWeight: FontWeight.w500,
                                       color: isDarkMode
-                                          ? Colors.blueGrey[200]
-                                          : Colors.blueGrey[700],
+                                          ? Colors.grey[200]
+                                          : Colors.grey[700],
                                     ),
                                   ),
                                 ),
@@ -429,11 +431,7 @@ class _ModelManagerScreenState extends State<ModelManagerScreen> {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Icon(
-                        Icons.error_outline,
-                        size: 16,
-                        color: Colors.red,
-                      ),
+                      const SoundWaveAnimation(width: 36, flatline: true),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(

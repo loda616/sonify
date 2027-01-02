@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#1A3684</color>
+    <color name="sonify_navy">#0B1D4D</color>
 </resources>

@@ -43,7 +43,7 @@ class AboutCard extends StatelessWidget {
                   applicationIcon: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: Image.asset(
-                      'assets/images/sonify-logo.png',
+                      'assets/images/sonify-icon.png',
                       width: 48,
                       height: 48,
                       errorBuilder: (_, __, ___) => Icon(

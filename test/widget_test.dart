@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sonify/app/splash_screen.dart';
+import 'package:sonify/core/widgets/sound_wave_animation.dart';
 import 'package:sonify/features/theme/presentation/providers/theme_provider.dart';
 import 'package:sonify/main.dart';
 
@@ -23,7 +24,9 @@ void main() {
     );
 
     expect(find.byType(SplashScreen), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(SoundWaveAnimation), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('Theme toggle works correctly', (WidgetTester tester) async {

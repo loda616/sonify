@@ -8,6 +8,8 @@ import 'package:sonify/features/theme/presentation/providers/theme_provider.dart
 import 'package:sonify/core/themes/theme_config.dart';
 import 'package:sonify/l10n/app_localizations.dart';
 
+import '../../../../core/widgets/sound_wave_animation.dart';
+
 class AudioPlayerWidget extends StatefulWidget {
   final String audioPath;
   final Function? onSave;
@@ -25,6 +27,7 @@ class AudioPlayerWidget extends StatefulWidget {
 class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   late AudioPlayer _audioPlayer;
   bool _isPlaying = false;
+  bool _failed = false;
   bool _isLoading = true;
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
@@ -67,6 +70,11 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
     _audioPlayer.dispose();
   }
 
+  void _retryPlayback() {
+    _disposePlayer();
+    unawaited(_initializePlayer());
+  }
+
   Future<void> _initializePlayer() async {
     _audioPlayer = AudioPlayer();
 
@@ -74,6 +82,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
       if (mounted) {
         setState(() {
           _isLoading = true;
+          _failed = false;
           _position = Duration.zero;
           _duration = Duration.zero;
         });
@@ -121,6 +130,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         }
       });
     } catch (e) {
+      _failed = true;
       if (kDebugMode) debugPrint('Error initializing audio player: $e');
     } finally {
       if (mounted) {
@@ -162,8 +172,8 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Provider.of<ThemeProvider>(context).isDarkMode;
-    final accentColor = isDarkMode ? darkAccentColor : lightAccentColor;
-    final primaryColor = isDarkMode ? darkPrimaryColor : lightPrimaryColor;
+    const accentColor = sonifyCyan;
+    const primaryColor = sonifyBlue;
 
     return Column(
       children: [
@@ -174,6 +184,16 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
               _formatDuration(_position),
               style: TextStyle(
                 color: isDarkMode ? Colors.white70 : Colors.black54,
+              ),
+            ),
+            Flexible(
+              child: SoundWaveAnimation(
+                width: 88,
+                flatline: _failed,
+                isAnimating: _isPlaying || _isLoading,
+                color: isDarkMode ? sonifyCyan : sonifyBlue,
+                progress: _duration.inMilliseconds > 0
+                  ? _position.inMilliseconds / _duration.inMilliseconds : null,
               ),
             ),
             Text(
@@ -189,7 +209,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
           children: [
             // Play/Pause button
             InkWell(
-              onTap: _isLoading ? null : _togglePlayback,
+              onTap: _isLoading ? null : _failed ? _retryPlayback : _togglePlayback,
               child: Container(
                 width: 48,
                 height: 48,
@@ -206,7 +226,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
                   ),
                 )
                     : Icon(
-                  _isPlaying ? Icons.pause : Icons.play_arrow,
+                  _failed ? Icons.refresh : _isPlaying ? Icons.pause : Icons.play_arrow,
                   color: Colors.white,
                 ),
               ),
@@ -246,14 +266,14 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
                     children: [
                       Icon(
                         Icons.save,
-                        color: isDarkMode ? Colors.black : Colors.white,
+                        color: sonifyNavy,
                         size: 16,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         AppLocalizations.of(context)!.playerSave,
                         style: TextStyle(
-                          color: isDarkMode ? Colors.black : Colors.white,
+                          color: sonifyNavy,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

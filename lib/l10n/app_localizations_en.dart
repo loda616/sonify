@@ -21,28 +21,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navSettings => 'Settings';
 
   @override
-  String get splashLoading => 'Loading...';
+  String get splashTagline => 'Your voice, offline.';
 
   @override
-  String get splashPreparing => 'Preparing voice model...';
+  String get splashLoading => 'Preparing your voice…';
 
   @override
-  String get splashReady => 'Ready!';
+  String get splashPreparing => 'Preparing your offline voice. This only happens the first time.';
 
   @override
-  String get splashFailed => 'Failed to load. Tap to retry.';
+  String get splashSlow => 'Still preparing your voice…';
 
   @override
-  String get splashRetry => 'Retry';
+  String get splashReady => 'Ready';
 
   @override
-  String get splashErrorAssetCopy => 'Could not prepare voice files on device storage. Tap Retry.';
+  String get splashFailed => 'Your voice could not start.';
 
   @override
-  String get splashErrorEngineInit => 'Could not start the speech engine. Tap Retry.';
-
-  @override
-  String get splashErrorDownloader => 'Voice downloads unavailable; bundled voice is ready.';
+  String get splashRetry => 'Try again';
 
   @override
   String get ttsTitle => 'Convert Text to Speech';

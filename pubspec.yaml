@@ -38,10 +38,10 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/sonify-logo.png"
+  image_path: "assets/images/sonify-icon.png"
   min_sdk_android: 24
   adaptive_icon_background: "#1A3684"
-  adaptive_icon_foreground: "assets/images/sonify-logo.png"
+  adaptive_icon_foreground: "assets/images/sonify-foreground.png"
 
 flutter:
   generate: true

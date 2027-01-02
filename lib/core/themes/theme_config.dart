@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 
+const sonifyBlue = Color(0xFF1A3684);
+const sonifyCyan = Color(0xFF00D8FF);
+const sonifyNavy = Color(0xFF0B1D4D);
+const sonifyMuted = Color(0xB8FFFFFF);
+
 // Light Theme Colors
-const Color lightPrimaryColor = Color(0xFF1E3A8A); // Deep Blue
+const Color lightPrimaryColor = sonifyBlue;
 const Color lightBackgroundColor = Color(0xFFF5F5F5); // Soft Off-White
 const Color lightTextColor = Color(0xFF333333); // Dark Gray
-const Color lightAccentColor = Color(0xFF00A896); // Vibrant Teal
+const Color lightAccentColor = sonifyCyan;
 
 // Dark Theme Colors
-const Color darkPrimaryColor = Color(0xFF4F46E5); // Neon Blue
+const Color darkPrimaryColor = sonifyBlue;
 const Color darkBackgroundColor = Color(0xFF121212); // Deep Black
 const Color darkTextColor = Color(0xFFE0E0E0); // Light Gray
-const Color darkAccentColor = Color(0xFF00E5FF); // Electric Cyan
+const Color darkAccentColor = sonifyCyan;
 
 ThemeData getLightTheme() {
   return ThemeData(
@@ -19,6 +24,7 @@ ThemeData getLightTheme() {
     colorScheme: const ColorScheme.light(
       primary: lightPrimaryColor,
       secondary: lightAccentColor,
+      onSecondary: sonifyNavy,
     ),
     textTheme: const TextTheme(
       bodyLarge: TextStyle(color: lightTextColor, fontFamily: 'Inter'),
@@ -80,7 +86,8 @@ ThemeData getDarkTheme() {
     primaryColor: darkPrimaryColor,
     scaffoldBackgroundColor: darkBackgroundColor,
     colorScheme: const ColorScheme.dark(
-      primary: darkPrimaryColor,
+      primary: sonifyCyan,
+      onPrimary: sonifyNavy,
       secondary: darkAccentColor,
       surface: Color(0xFF1E1E1E),
     ),
@@ -94,7 +101,7 @@ ThemeData getDarkTheme() {
       ),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: darkBackgroundColor,
+      backgroundColor: sonifyNavy,
       foregroundColor: darkTextColor,
       elevation: 0,
     ),

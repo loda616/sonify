@@ -119,53 +119,47 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get navSettings;
 
+  /// No description provided for @splashTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your voice, offline.'**
+  String get splashTagline;
+
   /// No description provided for @splashLoading.
   ///
   /// In en, this message translates to:
-  /// **'Loading...'**
+  /// **'Preparing your voice…'**
   String get splashLoading;
 
   /// No description provided for @splashPreparing.
   ///
   /// In en, this message translates to:
-  /// **'Preparing voice model...'**
+  /// **'Preparing your offline voice. This only happens the first time.'**
   String get splashPreparing;
+
+  /// No description provided for @splashSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Still preparing your voice…'**
+  String get splashSlow;
 
   /// No description provided for @splashReady.
   ///
   /// In en, this message translates to:
-  /// **'Ready!'**
+  /// **'Ready'**
   String get splashReady;
 
   /// No description provided for @splashFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to load. Tap to retry.'**
+  /// **'Your voice could not start.'**
   String get splashFailed;
 
   /// No description provided for @splashRetry.
   ///
   /// In en, this message translates to:
-  /// **'Retry'**
+  /// **'Try again'**
   String get splashRetry;
-
-  /// No description provided for @splashErrorAssetCopy.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not prepare voice files on device storage. Tap Retry.'**
-  String get splashErrorAssetCopy;
-
-  /// No description provided for @splashErrorEngineInit.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not start the speech engine. Tap Retry.'**
-  String get splashErrorEngineInit;
-
-  /// No description provided for @splashErrorDownloader.
-  ///
-  /// In en, this message translates to:
-  /// **'Voice downloads unavailable; bundled voice is ready.'**
-  String get splashErrorDownloader;
 
   /// No description provided for @ttsTitle.
   ///

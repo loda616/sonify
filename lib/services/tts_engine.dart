@@ -135,7 +135,11 @@ class TtsEngine {
           }
           modelRootPath = p.join(appDir.path, _currentModelDir);
         } else {
-          await _ensureSharedEspeakData(appDir.path, forceCopy: repair);
+          try {
+            await _ensureSharedEspeakData(appDir.path, forceCopy: repair);
+          } finally {
+            copyProgress.value = null;
+          }
           modelRootPath = p.join(
             appDir.path,
             'downloaded_models',
@@ -415,7 +419,13 @@ class TtsEngine {
     final copyManager = _createCopyManager();
 
     try {
-      await _ensureSharedEspeakData(appDir.path, forceCopy: forceCopy);
+      // Keep both copy stages on one continuous scale. These are stage
+      // fractions, not byte percentages or estimates of time remaining.
+      await _ensureSharedEspeakData(
+        appDir.path,
+        forceCopy: forceCopy,
+        bundled: true,
+      );
 
       final assetMap = <String, String>{
         for (final assetPath in modelAssets)
@@ -429,7 +439,7 @@ class TtsEngine {
         forceCopy: forceCopy,
         reuseLegacyFiles: false,
         onProgress: (progress) {
-          copyProgress.value = progress;
+          copyProgress.value = .5 + progress / 2;
         },
       );
 
@@ -446,6 +456,7 @@ class TtsEngine {
   Future<void> _ensureSharedEspeakData(
     String appDirPath, {
     required bool forceCopy,
+    bool bundled = false,
   }) async {
     _cachedAssetManifest ??= await AssetManifest.loadFromAssetBundle(
       rootBundle,
@@ -472,7 +483,7 @@ class TtsEngine {
       forceCopy: forceCopy,
       reuseLegacyFiles: false,
       onProgress: (progress) {
-        copyProgress.value = progress;
+        copyProgress.value = bundled ? progress / 2 : progress;
       },
     );
 

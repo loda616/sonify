@@ -59,7 +59,7 @@ class VoiceSettingsCard extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.settingsDiscoverVoices),
               subtitle: Text(l10n.settingsDiscoverVoicesDesc),
-              trailing: const Icon(Icons.language, color: Colors.blue),
+              trailing: Icon(Icons.language, color: Theme.of(context).colorScheme.primary),
               onTap: onDiscoverVoices,
             ),
           ],

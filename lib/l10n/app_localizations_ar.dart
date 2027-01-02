@@ -21,28 +21,25 @@ class AppLocalizationsAr extends AppLocalizations {
   String get navSettings => 'الإعدادات';
 
   @override
-  String get splashLoading => 'جارٍ التحميل...';
+  String get splashTagline => 'صوتك، من غير إنترنت.';
 
   @override
-  String get splashPreparing => 'جارٍ تحضير نموذج الصوت...';
+  String get splashLoading => 'بنجهّز صوتك…';
 
   @override
-  String get splashReady => 'جاهز!';
+  String get splashPreparing => 'بنجهّز صوتك من غير إنترنت. ده بيحصل أول مرة بس.';
 
   @override
-  String get splashFailed => 'فشل التحميل. انقر لإعادة المحاولة.';
+  String get splashSlow => 'لسه بنجهّز صوتك…';
 
   @override
-  String get splashRetry => 'إعادة المحاولة';
+  String get splashReady => 'جاهز';
 
   @override
-  String get splashErrorAssetCopy => 'تعذر تجهيز ملفات الصوت على وحدة التخزين. اضغط إعادة المحاولة.';
+  String get splashFailed => 'صوتك ما قدرش يبدأ.';
 
   @override
-  String get splashErrorEngineInit => 'تعذر تشغيل محرك النطق. اضغط إعادة المحاولة.';
-
-  @override
-  String get splashErrorDownloader => 'تحميل الأصوات غير متاح حالياً؛ الصوت المدمج جاهز.';
+  String get splashRetry => 'حاول تاني';
 
   @override
   String get ttsTitle => 'تحويل النص إلى كلام';

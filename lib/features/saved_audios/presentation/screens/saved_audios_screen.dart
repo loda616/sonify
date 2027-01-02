@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/widgets/sound_wave_animation.dart';
+
 import '../../../../core/models/audio_file.dart';
 import '../../../theme/presentation/providers/theme_provider.dart';
 import '../../../../services/tts_service.dart';
@@ -322,7 +324,7 @@ class _SavedAudiosScreenState extends State<SavedAudiosScreen> {
 
           if (_isLoading)
             const Expanded(
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: SoundWaveAnimation(isAnimating: true)),
             )
           else if (_audioFiles.isEmpty)
             Center(
@@ -331,10 +333,9 @@ class _SavedAudiosScreenState extends State<SavedAudiosScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.music_off,
-                      size: 64,
-                      color: isDarkMode ? Colors.white38 : Colors.black26,
+                    SoundWaveAnimation(
+                      width: 136,
+                      color: (isDarkMode ? sonifyCyan : sonifyBlue).withValues(alpha:.36),
                     ),
                     const SizedBox(height: 16),
                     Text(

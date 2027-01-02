@@ -372,7 +372,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.error_outline, color: Colors.white),
+            const SoundWaveAnimation(width: 40, color: Colors.white, flatline: true),
             const SizedBox(width: 8),
             Expanded(child: Text(message)),
           ],
@@ -561,12 +561,7 @@ class _TextToSpeechScreenState extends State<TextToSpeechScreen> {
                     child: Center(
                       child: Column(
                         children: [
-                          SoundWaveAnimation(
-                            isAnimating: true,
-                            color: isDarkMode
-                                ? const Color(0xFF00D8FF)
-                                : const Color(0xFF1A3684),
-                          ),
+                          const SoundWaveAnimation(isAnimating: true),
                           const SizedBox(height: 8),
                           Text(statusText, style: theme.textTheme.bodySmall),
                           const SizedBox(height: 12),
